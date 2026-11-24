@@ -1,5 +1,9 @@
 (function ($) {
-    const WIDGET_NAMES = ['wbk_booking_form', 'wbk_package_form']
+    const WIDGET_NAMES = [
+        'wbk_booking_form',
+        'wbk_package_form',
+        'wbk_booking_management',
+    ]
     const FIELD_NAMES = ['service', 'category', 'location', 'staff']
     const lockConfig = window.wbkElementorAdvancedAppearanceLock || null
 

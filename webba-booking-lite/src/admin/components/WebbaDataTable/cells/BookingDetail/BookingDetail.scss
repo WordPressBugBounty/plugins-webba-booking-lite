@@ -4,6 +4,85 @@
     }
 }
 
+.wbk_bookingDetail__wrapper--compact {
+    padding: 16px 20px 20px;
+    background-color: colors.$background-offwhite;
+}
+
+.wbk_bookingDetail__compactGrid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px 32px;
+
+    @media (max-width: 900px) {
+        grid-template-columns: 1fr;
+        gap: 20px;
+    }
+}
+
+.wbk_bookingDetail__compactSection {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+}
+
+.wbk_bookingDetail__compactTitle {
+    margin: 0;
+    font-family: typography.$font-primary;
+    font-weight: 500;
+    font-size: 14px;
+    line-height: 20px;
+    color: colors.$off-black;
+}
+
+.wbk_bookingDetail__compactFields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 20px;
+
+    @media (max-width: 600px) {
+        grid-template-columns: 1fr;
+    }
+}
+
+.wbk_bookingDetail__wrapper--compact {
+    .wbk_bookingDetail__columnItem {
+        p {
+            word-break: break-word;
+        }
+    }
+
+    .wbk_bookingDetail__emailSelect {
+        width: 100%;
+        max-width: 100%;
+        box-sizing: border-box;
+        padding-left: 40px;
+        background-position: 12px center;
+        background-size: 16px 16px;
+    }
+
+    .wbk_bookingDetail__emailSelectWrapper {
+        width: 100%;
+    }
+
+    .wbk_bookingDetail__emailButton {
+        width: fit-content;
+    }
+
+    .wbk_bookingDetail__inputNote {
+        width: 100%;
+        min-height: 110px;
+        height: 110px;
+        box-sizing: border-box;
+        resize: vertical;
+    }
+
+    .wbk_bookingDetail__emailMessage {
+        margin: 0;
+    }
+}
+
 .wbk_bookingDetail__table {
     width: 100%;
     border-collapse: collapse;

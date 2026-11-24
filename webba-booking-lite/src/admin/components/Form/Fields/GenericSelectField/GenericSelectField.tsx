@@ -136,7 +136,7 @@ export const createGenericSelectField: FormComponentConstructor<any> = ({
             recalculate: recalculatePosition,
         } = useMenuPosition(selectRef)
         const [isFocused, setIsFocused] = useState(false)
-        const options: IOption[] = useOptions({
+        const resolvedOptions: IOption[] = useOptions({
             options:
                 ((fieldConfig.misc as FormFieldMisc).options as Record<
                     string,
@@ -148,6 +148,16 @@ export const createGenericSelectField: FormComponentConstructor<any> = ({
             nullValue: fieldConfig.misc?.null_value,
             misc: fieldConfig?.misc as FormFieldMisc,
         })
+        const optionsSignature = resolvedOptions
+            .map(
+                (option) =>
+                    `${option.value}\u0000${option.label}\u0000${option.isDisabled ? 1 : 0}`
+            )
+            .join('\u0001')
+        const options = useMemo(
+            () => resolvedOptions,
+            [optionsSignature]
+        )
         const addableModelName = sidebar
             ? getAddableModelName((fieldConfig.misc as FormFieldMisc).options)
             : null
@@ -229,6 +239,7 @@ export const createGenericSelectField: FormComponentConstructor<any> = ({
             }
         }, [])
 
+        const connectedValue = form.fields[name]?.value
         useLayoutEffect(() => {
             const modelName = fieldConfig?.modelName as string
             const formValues = {
@@ -249,7 +260,7 @@ export const createGenericSelectField: FormComponentConstructor<any> = ({
                     id: form.defaultValue?.id,
                 })
             }
-        }, [options, form.fields[name].value])
+        }, [connectedValue])
 
         // update sourced options if there is any connection
         useLayoutEffect(() => {
@@ -375,7 +386,7 @@ export const createGenericSelectField: FormComponentConstructor<any> = ({
                         <div className="wbk_genericSelectField__selectWrap">
                             <Select
                                 ref={selectRef}
-                                value={valueObject}
+                                value={multiple ? valueObject : valueObject[0] || null}
                                 options={options}
                                 onChange={(selectedOptions: IOption[] | unknown) =>
                                     handleChange(selectedOptions as IOption[])
@@ -398,9 +409,11 @@ export const createGenericSelectField: FormComponentConstructor<any> = ({
                                 onMenuOpen={recalculatePosition}
                                 isSearchable={multiple || misc?.searchable || false}
                                 isDisabled={
-                                    isLoading || conditionallyDisabled || !isEnabled
+                                    (isLoading && options.length === 0) ||
+                                    conditionallyDisabled ||
+                                    !isEnabled
                                 }
-                                isLoading={isLoading}
+                                isLoading={Boolean(isLoading) && options.length === 0}
                                 hideSelectedOptions={false}
                                 components={
                                     multiple

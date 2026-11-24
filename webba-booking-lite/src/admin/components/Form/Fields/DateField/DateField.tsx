@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import DatePicker from 'react-datepicker'
 import { FormFieldProps } from '../../types'
 import 'react-datepicker/dist/react-datepicker.css'
@@ -33,43 +33,78 @@ export const createDateField: FormComponentConstructor<any> = ({
         const { value, setValue, errors } = useField(field)
         const showValidation = useShowValidation()
         const [touched, setTouched] = useState(false)
-        const [date, setDate] = useState<Date | null>(
-            fieldConfig.required ? new Date() : null
-        )
+        const [date, setDate] = useState<Date | null>(null)
         const [open, setOpen] = useState(false)
-        const form = useMemo(() => useForm(), [date])
+        const form = useForm()
         const [initialized, setInitialized] = useState(false)
         const showErrors = errors.length > 0 && (touched || showValidation)
 
         useLayoutEffect(() => {
-            if (value && !isNaN(value) && !initialized) {
-                setInitialized(true)
-                setDate(toZonedTime(fromUnixTime(value), settings?.timezone))
-            } else if (
-                value &&
-                isNaN(value) &&
-                typeof value === 'string' &&
-                !initialized
-            ) {
-                setInitialized(true)
-                setDate(toZonedTime(new Date(value), settings?.timezone))
+            if (initialized || value === undefined || value === null || value === '') {
+                return
             }
-        }, [value])
+
+            const numericValue = Number(value)
+            const timezone = settings?.timezone
+            if (!Number.isNaN(numericValue) && String(value).trim() !== '' && Math.abs(numericValue) > 86400) {
+                const parsed = fromUnixTime(numericValue)
+                setDate(timezone ? toZonedTime(parsed, timezone) : parsed)
+                setInitialized(true)
+                return
+            }
+
+            if (typeof value === 'string') {
+                const parsed = new Date(value)
+                if (!Number.isNaN(parsed.getTime())) {
+                    setDate(timezone ? toZonedTime(parsed, timezone) : parsed)
+                    setInitialized(true)
+                }
+            }
+        }, [value, initialized, settings?.timezone])
+
+        useEffect(() => {
+            if (initialized || value) {
+                return
+            }
+
+            const timer = window.setTimeout(() => {
+                if (fieldConfig.required) {
+                    setDate(new Date())
+                }
+                setInitialized(true)
+            }, 0)
+
+            return () => window.clearTimeout(timer)
+        }, [initialized, value, fieldConfig.required])
 
         useLayoutEffect(() => {
+            if (!initialized) {
+                return
+            }
+
             if (date && typeof date === 'object') {
-                setValue(format(date, 'yyyy-MM-dd'))
-            } else if (date === null && !fieldConfig.required) {
+                const formatted = format(date, 'yyyy-MM-dd')
+                if (value !== formatted) {
+                    setValue(formatted)
+                }
+            } else if (date === null && !fieldConfig.required && value) {
                 setValue('')
             }
 
-            if (isConnectedField(fieldConfig?.modelName as string, name)) {
-                fetchConnectedOptions(fieldConfig?.modelName as string, name, {
-                    ...getFormState(form).values,
-                    id: form.defaultValue.id,
-                })
+            if (!isConnectedField(fieldConfig?.modelName as string, name)) {
+                return
             }
-        }, [date])
+
+            if (!date && fieldConfig.required) {
+                return
+            }
+
+            fetchConnectedOptions(fieldConfig?.modelName as string, name, {
+                ...getFormState(form).values,
+                [name]: date ? format(date, 'yyyy-MM-dd') : '',
+                id: form.defaultValue.id,
+            })
+        }, [date, initialized])
 
         return (
             <div

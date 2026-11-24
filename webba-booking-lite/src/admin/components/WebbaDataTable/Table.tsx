@@ -24,11 +24,14 @@ interface Props {
     title: string
     description?: string
     addButtonTitle?: string
+    addButtonType?: 'primary' | 'secondary' | 'secondary-green' | 'custom' | 'no-border'
+    addButtonClassName?: string
     className?: string
     loading?: boolean
     onDeleteSelected?: () => void
     onAdd?: () => void
     filter?: JSX.Element
+    filterButton?: JSX.Element
     search?: JSX.Element
     exportButton?: JSX.Element
     noItemsImageUrl: string
@@ -37,6 +40,7 @@ interface Props {
     horizontalOverflow?: boolean
     collectionName?: string
     documentationLink?: IDocumentationLink
+    showSupportFooter?: boolean
 }
 
 export const Table = ({
@@ -44,11 +48,14 @@ export const Table = ({
     title,
     description,
     addButtonTitle,
+    addButtonType = 'primary',
+    addButtonClassName = '',
     className = '',
     loading = false,
     onDeleteSelected,
     onAdd,
     filter,
+    filterButton,
     search,
     noItemsImageUrl,
     isItemsForbidden,
@@ -57,6 +64,7 @@ export const Table = ({
     horizontalOverflow,
     collectionName,
     documentationLink,
+    showSupportFooter = true,
 }: Props) => {
     const isEmpty = !table.getRowCount()
     const { settings } = useSelect(
@@ -83,13 +91,18 @@ export const Table = ({
                             />
                         )}
                         {exportButton && settings?.is_admin && exportButton}
+                        {filterButton && filterButton}
                         {search && search}
                         {(forcePermission || settings?.is_admin) &&
                             addButtonTitle &&
                             onAdd && (
                                 <Button
                                     onClick={onAdd}
-                                    className="button-wb"
+                                    type={addButtonType}
+                                    className={classNames(
+                                        'button-wb',
+                                        addButtonClassName
+                                    )}
                                     actionType="button"
                                 >
                                     {addButtonTitle} +
@@ -221,33 +234,6 @@ export const Table = ({
                                                     </>
                                                 ))}
                                         </tbody>
-                                        <tfoot>
-                                            {table
-                                                .getFooterGroups()
-                                                .map((footerGroup) => (
-                                                    <tr key={footerGroup.id}>
-                                                        {footerGroup.headers.map(
-                                                            (header) => (
-                                                                <th
-                                                                    key={
-                                                                        header.id
-                                                                    }
-                                                                >
-                                                                    {header.isPlaceholder
-                                                                        ? null
-                                                                        : flexRender(
-                                                                            header
-                                                                                .column
-                                                                                .columnDef
-                                                                                .footer,
-                                                                            header.getContext()
-                                                                        )}
-                                                                </th>
-                                                            )
-                                                        )}
-                                                    </tr>
-                                                ))}
-                                        </tfoot>
                                     </table>
                                 )}
                             </div>
@@ -255,7 +241,7 @@ export const Table = ({
                     </>
                 )}
                 <Pagination table={table} />
-                <SupportFooter />
+                {showSupportFooter && <SupportFooter />}
             </div>
             {!!table.getSelectedRowModel().rows.length && (
                 <BulkActions

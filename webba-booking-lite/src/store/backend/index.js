@@ -131,7 +131,12 @@ const store = createReduxStore('webba_booking/data_store', {
     },
 })
 
-register(store)
-
 export const store_name = 'webba_booking/data_store'
+
+try {
+    register(store)
+} catch (error) {
+    // Already registered by another bundle on the same page.
+}
+
 export const default_state = DEFAULT_STATE

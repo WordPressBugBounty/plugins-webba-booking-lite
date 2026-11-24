@@ -4,7 +4,7 @@
  * Plugin Name: Webba Booking
  * Plugin URI: https://webba-booking.com
  * Description: Webba Booking is a powerful and easy-to-use WordPress booking plugin made to create, manage and accept online bookings with ease, through a modern and user-friendly booking interface.
- * Version: 6.5.8
+ * Version: 6.5.9
  * Author: WebbaPlugins
  * Author URI: https://webba-booking.com
  *   */
@@ -74,7 +74,7 @@ if ( !defined( "WP_WEBBA_BOOKING__PLUGIN_DIR" ) ) {
     define( "WP_WEBBA_BOOKING__PLUGIN_URL", plugins_url( plugin_basename( WP_WEBBA_BOOKING__PLUGIN_DIR ) ) );
 }
 if ( !defined( "WP_WEBBA_BOOKING__VERSION" ) ) {
-    define( "WP_WEBBA_BOOKING__VERSION", "6.5.8" );
+    define( "WP_WEBBA_BOOKING__VERSION", "6.5.9" );
 }
 if ( !function_exists( "wbk_is_assistance_lab_available" ) ) {
     /**
@@ -117,6 +117,18 @@ if ( !function_exists( "wbk_get_react_frontend_asset_version" ) ) {
      */
     function wbk_get_react_frontend_asset_version() : string {
         $build_dir = WP_WEBBA_BOOKING__PLUGIN_DIR . "/build/frontend";
+        $js_path = $build_dir . "/index.js";
+        $css_path = $build_dir . "/index.css";
+        return WP_WEBBA_BOOKING__VERSION . "." . max( ( file_exists( $js_path ) ? (int) filemtime( $js_path ) : 0 ), ( file_exists( $css_path ) ? (int) filemtime( $css_path ) : 0 ) );
+    }
+
+}
+if ( !function_exists( "wbk_get_react_booking_management_asset_version" ) ) {
+    /**
+     * Cache-bust the booking management frontend bundle during local webpack rebuilds.
+     */
+    function wbk_get_react_booking_management_asset_version() : string {
+        $build_dir = WP_WEBBA_BOOKING__PLUGIN_DIR . "/build/booking-management";
         $js_path = $build_dir . "/index.js";
         $css_path = $build_dir . "/index.css";
         return WP_WEBBA_BOOKING__VERSION . "." . max( ( file_exists( $js_path ) ? (int) filemtime( $js_path ) : 0 ), ( file_exists( $css_path ) ? (int) filemtime( $css_path ) : 0 ) );
@@ -263,6 +275,7 @@ if ( !function_exists( "wbk_plugins_loaded" ) && !function_exists( "wbk_load_tex
     include "includes/class-wbk-renderer.php";
     include "includes/class-wbk-gutenberg-booking-form-block.php";
     include "includes/class-wbk-gutenberg-package-form-block.php";
+    include "includes/class-wbk-gutenberg-booking-management-block.php";
     include "includes/backend/class-wbk-nav-menu.php";
     // Frontend
     include "includes/class_wbk_frontend_booking.php";
@@ -472,6 +485,21 @@ if ( !function_exists( "wbk_plugins_loaded" ) && !function_exists( "wbk_load_tex
         WP_WEBBA_BOOKING__PLUGIN_URL . "/build/frontend/index.js",
         ["wp-element", "wp-api-fetch", "wp-data"],
         wbk_get_react_frontend_asset_version()
+    ];
+    $js_array[] = [
+        "booking-management",
+        null,
+        "wbk-booking-management-script",
+        WP_WEBBA_BOOKING__PLUGIN_URL . "/build/booking-management/index.js",
+        [
+            "wp-element",
+            "wp-api-fetch",
+            "wp-data",
+            "wp-i18n",
+            "editor",
+            "wp-tinymce"
+        ],
+        wbk_get_react_booking_management_asset_version()
     ];
     $css_array = [];
     $css_array[] = [
@@ -783,6 +811,14 @@ if ( !function_exists( "wbk_plugins_loaded" ) && !function_exists( "wbk_load_tex
         wbk_get_react_frontend_asset_version()
     ];
     $css_array[] = [
+        "booking-management",
+        null,
+        "wbk-booking-management-style",
+        WP_WEBBA_BOOKING__PLUGIN_URL . "/build/booking-management/index.css",
+        [],
+        wbk_get_react_booking_management_asset_version()
+    ];
+    $css_array[] = [
         "backend",
         ["wbk-appearance"],
         "wbk-frontend5-style",
@@ -887,6 +923,9 @@ if ( !function_exists( "wbk_init" ) ) {
         ] );
         register_block_type( __DIR__ . DIRECTORY_SEPARATOR . "build" . DIRECTORY_SEPARATOR . "packages-block", [
             "render_callback" => ["WBK_Gutenberg_Package_Form_Block", "render"],
+        ] );
+        register_block_type( __DIR__ . DIRECTORY_SEPARATOR . "build" . DIRECTORY_SEPARATOR . "booking-management-block", [
+            "render_callback" => ["WBK_Gutenberg_Booking_Management_Block", "render"],
         ] );
         WBK_Email_Processor::send_late_notifications( "arrival" );
     }

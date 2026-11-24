@@ -61,11 +61,10 @@ export const PackageProductDetail = ({ cell }: CellContext<any, any>) => {
         const selectedIds = Array.isArray(services)
             ? services.map((id: unknown) => Number(id))
             : typeof services === 'string' && services
-              ? services
-                    .split(',')
-                    .map((id) => Number(id.trim()))
-                    .filter((id) => !Number.isNaN(id))
-              : []
+                ? JSON.parse(services)
+                    .map((id: string | number) => Number(id))
+                    .filter((id: number) => !Number.isNaN(id))
+                : []
 
         if (!selectedIds.length) {
             return __('No services selected', 'webba-booking-lite')
@@ -117,15 +116,15 @@ export const PackageProductDetail = ({ cell }: CellContext<any, any>) => {
         const selected = Array.isArray(payment_methods)
             ? payment_methods.map(String)
             : typeof payment_methods === 'string' && payment_methods
-              ? (() => {
+                ? (() => {
                     try {
                         const decoded = JSON.parse(payment_methods)
                         return Array.isArray(decoded)
                             ? decoded.map(String)
                             : payment_methods
-                                  .split(',')
-                                  .map((method) => method.trim())
-                                  .filter(Boolean)
+                                .split(',')
+                                .map((method) => method.trim())
+                                .filter(Boolean)
                     } catch {
                         return payment_methods
                             .split(',')
@@ -133,7 +132,7 @@ export const PackageProductDetail = ({ cell }: CellContext<any, any>) => {
                             .filter(Boolean)
                     }
                 })()
-              : []
+                : []
 
         if (!selected.length) {
             return __('On arrival', 'webba-booking-lite')

@@ -3,7 +3,7 @@ import {
     getFilteredRowModel,
     getSortedRowModel,
 } from '@tanstack/react-table'
-import { select, useDispatch, useSelect } from '@wordpress/data'
+import { dispatch, select, useDispatch, useSelect } from '@wordpress/data'
 import { store, store_name } from '../../../store/backend'
 import { Form } from '../../components/Form/Form'
 import { createFormMenuSectionsFromModel } from '../../components/Form/utils/utils'
@@ -27,9 +27,13 @@ import { __ } from '@wordpress/i18n'
 import { StatusCell } from '../../components/WebbaDataTable/cells/Status/Status'
 import { ServiceName } from '../../components/WebbaDataTable/cells/ServiceName/ServiceName'
 import { FilterForm } from '../../components/Filter/FilterForm'
-import { applyFiltersToFields } from '../../components/Filter/utils'
+import {
+    applyFiltersToFields,
+    createFilterStructure,
+} from '../../components/Filter/utils'
 import { filterFields } from './FilterConfigs'
 import { ExportCSV } from './ExportCSV'
+import { BookingsFiltersPopup } from './BookingsFiltersPopup/BookingsFiltersPopup'
 import { BookingDetail } from '../../components/WebbaDataTable/cells/BookingDetail/BookingDetail'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { SearchField } from '../../components/Filter/Fields/SearchField/SearchField'
@@ -39,6 +43,7 @@ import { isForbidden } from '../../utils/errors'
 import { FailedMessage } from '../../components/FailedMessage/FailedMessage'
 import { Button } from '../../components/Button/Button'
 import iconExport from '../../../../public/images/icon-export.svg'
+import iconFilter from '../../../../public/images/icon-filter.svg'
 import apiFetch from '@wordpress/api-fetch'
 import { useRoute } from '../../components/Router/useRoute'
 import classNames from 'classnames'
@@ -185,7 +190,19 @@ const normalizeBookingPayload = (data: Record<string, any>) => {
     return payload
 }
 
-export const BookingsScreen = () => {
+interface BookingsScreenProps {
+    showDocumentation?: boolean
+    showSupportFooter?: boolean
+    filtersInPopup?: boolean
+    showTabs?: boolean
+}
+
+export const BookingsScreen = ({
+    showDocumentation = true,
+    showSupportFooter = true,
+    filtersInPopup = false,
+    showTabs = true,
+}: BookingsScreenProps) => {
     const { deleteItems, addItem, setToastNotification } = useDispatch(store)
     const sidebar = useSidebar()
     const { plugin_url, settings, plan_map, services } = useSelect(
@@ -198,6 +215,22 @@ export const BookingsScreen = () => {
     >([])
     const { setRoute, route } = useRoute()
     const [downloadPending, setDownloadPending] = useState(false)
+    const [initialPopupFiltersApplied, setInitialPopupFiltersApplied] =
+        useState(false)
+
+    useEffect(() => {
+        if (!filtersInPopup || initialPopupFiltersApplied) {
+            return
+        }
+
+        const query = createFilterStructure(filterFields, [])
+        setCurrentFilters(query)
+        // @ts-ignore
+        dispatch(store_name).setFilters('appointments', query)
+        // @ts-ignore
+        dispatch(store_name).filterItems('appointments', query)
+        setInitialPopupFiltersApplied(true)
+    }, [filtersInPopup, initialPopupFiltersApplied])
 
     // @ts-ignore
     const loading = useSelect(
@@ -357,7 +390,7 @@ export const BookingsScreen = () => {
     }, [services, bookings])
 
     const filteredColumns = useMemo(() => {
-        return columns.filter((column) => {
+        const nextColumns = columns.filter((column) => {
             if (column.id === 'staff_member_id') {
                 const anyServiceHasStaff = servicesInCurrentBookings.some(
                     (service: any) =>
@@ -381,6 +414,8 @@ export const BookingsScreen = () => {
             }
             return true
         })
+
+        return nextColumns
     }, [servicesInCurrentBookings, columns])
 
     const dynamicTable = useWbkTable({
@@ -431,7 +466,9 @@ export const BookingsScreen = () => {
             )
         },
         getFilteredRowModel: getFilteredRowModel(),
-        renderExpandableRow: BookingDetail,
+        renderExpandableRow: (ctx) => (
+            <BookingDetail {...ctx} compactRow={filtersInPopup} />
+        ),
         state: {
             globalFilter: search,
         },
@@ -470,6 +507,37 @@ export const BookingsScreen = () => {
             classes='wbk_bookings__filterForm'
         />
     )
+
+    const openFiltersPopup = useCallback(() => {
+        sidebar.open(
+            <BookingsFiltersPopup
+                filterFields={filterFields}
+                currentFilters={currentFilters}
+                onFiltersChange={setCurrentFilters}
+            />,
+            {
+                view: 'modal',
+                width: 'medium',
+                height: 'auto',
+                position: 'center',
+            }
+        )
+    }, [sidebar, currentFilters])
+
+    const filterButton = (
+        <Button
+            onClick={openFiltersPopup}
+            type="no-border"
+            className="wbk_bookings__filterButton"
+            actionType="button"
+        >
+            <img
+                src={iconFilter}
+                alt={__('Filters', 'webba-booking-lite')}
+            />
+        </Button>
+    )
+
     const searchField = (
         <SearchField name="search" onChange={setSearch} label="Search" />
     )
@@ -518,6 +586,62 @@ export const BookingsScreen = () => {
         exportButtonRequiredPlans.some((plan) => plan_map[plan] === true)
     const { activeTab, setActiveTab } = useBookingScreenTab()
 
+    const bookingsTable = (
+        <TableProvider table={dynamicTable}>
+            <Table
+                title={__('Bookings', 'webba-booking-lite')}
+                documentationLink={
+                    showDocumentation
+                        ? getTableDocumentationLink('bookings')
+                        : undefined
+                }
+                description={__('Manage, update and delete bookings for your services.', 'webba-booking-lite')}
+                collectionName="appointments"
+                addButtonTitle={__('Add booking', 'webba-booking-lite')}
+                addButtonType="primary"
+                table={dynamicTable}
+                loading={loading}
+                onDeleteSelected={onDeleteSelected}
+                onAdd={() =>
+                    sidebar.open(
+                        <Form
+                            id="add-booking-form"
+                            name={__('Add Booking', 'webba-booking-lite')}
+                            form={form}
+                            sections={menuSections}
+                            onSubmit={async (data) => {
+                                return await addBooking(normalizeBookingPayload(data))
+                            }}
+                            defaultValue={
+                                {} as FormValueFromModel<typeof bookingsModel>
+                            }
+                        />
+                    )
+                }
+                noItemsImageUrl={
+                    noItemsImage
+                }
+                filter={filtersInPopup ? undefined : filterForm}
+                filterButton={filtersInPopup ? filterButton : undefined}
+                search={searchField}
+                isItemsForbidden={isForbidden(bookings)}
+                exportButton={
+                    isExportButtonAvailable && exportButton
+                        ? exportButton
+                        : undefined
+                }
+                forcePermission={true}
+                showSupportFooter={showSupportFooter}
+            />
+            <SuccessMessage />
+            <FailedMessage />
+        </TableProvider>
+    )
+
+    if (!showTabs) {
+        return <div className="wbk_bookingsScreen">{bookingsTable}</div>
+    }
+
     return (
         <div className="wbk_bookingsScreen">
             <BookingsScreenTabs
@@ -530,48 +654,7 @@ export const BookingsScreen = () => {
                     id="wbk-bookings-panel-bookings"
                     aria-labelledby="wbk-bookings-tab-bookings"
                 >
-                    <TableProvider table={dynamicTable}>
-                        <Table
-                            title={__('Bookings', 'webba-booking-lite')}
-                            documentationLink={getTableDocumentationLink('bookings')}
-                            description={__('Manage, update and delete bookings for your services.', 'webba-booking-lite')}
-                            collectionName="appointments"
-                            addButtonTitle={__('Add booking', 'webba-booking-lite')}
-                            table={dynamicTable}
-                            loading={loading}
-                            onDeleteSelected={onDeleteSelected}
-                            onAdd={() =>
-                                sidebar.open(
-                                    <Form
-                                        id="add-booking-form"
-                                        name={__('Add Booking', 'webba-booking-lite')}
-                                        form={form}
-                                        sections={menuSections}
-                                        onSubmit={async (data) => {
-                                            return await addBooking(normalizeBookingPayload(data))
-                                        }}
-                                        defaultValue={
-                                            {} as FormValueFromModel<typeof bookingsModel>
-                                        }
-                                    />
-                                )
-                            }
-                            noItemsImageUrl={
-                                noItemsImage
-                            }
-                            filter={filterForm}
-                            search={searchField}
-                            isItemsForbidden={isForbidden(bookings)}
-                            exportButton={
-                                isExportButtonAvailable && exportButton
-                                    ? exportButton
-                                    : undefined
-                            }
-                            forcePermission={true}
-                        />
-                        <SuccessMessage />
-                        <FailedMessage />
-                    </TableProvider>
+                    {bookingsTable}
                 </div>
             )}
             {activeTab === 'customer-packages' && (

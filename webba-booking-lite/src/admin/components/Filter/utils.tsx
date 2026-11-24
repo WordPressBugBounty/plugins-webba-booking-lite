@@ -155,11 +155,11 @@ export const createFilterStructure = (
         ...filters.filter((filter: TAllowedFilterValue<any>) =>
             fields.find((field) => field.name === filter.name)
         ),
-        ...(customQuery?.filter(
+        ...(customQuery || []).filter(
             (filter: TAllowedFilterValue<any>) =>
                 !fields.find((field) => field.name === filter.name) &&
                 !isPlaceholderFilterValue(filter.value)
-        ) as TAllowedFilterValue<any>[]),
+        ),
     ]
 
     return filters as TAllowedFilterValue<any>[]

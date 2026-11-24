@@ -62,6 +62,17 @@ class WBK_Divi_Integration
         if (class_exists("WBK_Divi5_Package_Module")) {
             WBK_Divi5_Package_Module::register();
         }
+
+        $management_module_file =
+            WP_WEBBA_BOOKING__PLUGIN_DIR .
+            "/includes/widgets/class-wbk-divi5-booking-management-module.php";
+        if (file_exists($management_module_file)) {
+            include_once $management_module_file;
+        }
+
+        if (class_exists("WBK_Divi5_Booking_Management_Module")) {
+            WBK_Divi5_Booking_Management_Module::register();
+        }
     }
 
     /**
@@ -140,6 +151,9 @@ class WBK_Divi_Integration
         wp_enqueue_style("wbk-frontend-style-config");
         wp_enqueue_style("wbk-frontend6");
         wp_enqueue_script("wbk-frontend-v6-script");
+        if (class_exists("WBK_Gutenberg_Booking_Management_Block")) {
+            WBK_Gutenberg_Booking_Management_Block::enqueue_frontend_assets();
+        }
 
         $this->enqueue_divi5_module_register_script_for_current_window();
     }
@@ -219,12 +233,27 @@ class WBK_Divi_Integration
             ? WBK_Divi5_Package_Module::get_builder_module_metadata()
             : [];
 
+        if (!class_exists("WBK_Divi5_Booking_Management_Module")) {
+            $management_module_file =
+                WP_WEBBA_BOOKING__PLUGIN_DIR .
+                "/includes/widgets/class-wbk-divi5-booking-management-module.php";
+            if (file_exists($management_module_file)) {
+                include_once $management_module_file;
+            }
+        }
+
+        $management_metadata = class_exists("WBK_Divi5_Booking_Management_Module")
+            ? WBK_Divi5_Booking_Management_Module::get_builder_module_metadata()
+            : [];
+
         wp_add_inline_script(
             "wbk-divi5-module-register",
             "window.wbkDivi5ModuleMetadata = " .
                 wp_json_encode($metadata) .
                 ";window.wbkDivi5PackageModuleMetadata = " .
                 wp_json_encode($package_metadata) .
+                ";window.wbkDivi5BookingManagementModuleMetadata = " .
+                wp_json_encode($management_metadata) .
                 ";",
             "before"
         );

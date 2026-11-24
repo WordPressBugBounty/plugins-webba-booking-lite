@@ -100,6 +100,58 @@
     }
 }
 
+.wbk_bookings__addButton {
+    background: transparent;
+    color: colors.$text-grey;
+    border: 1px solid colors.$input-border;
+    outline: none;
+    box-shadow: none;
+
+    &:hover,
+    &:focus,
+    &:focus-visible,
+    &:active {
+        background: colors.$background-offwhite;
+        border-color: colors.$input-border;
+        outline: none;
+        box-shadow: none;
+        color: colors.$text-grey;
+    }
+}
+
+.wbk_bookings__filterButton {
+    min-width: 40px;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 8px;
+    background: colors.$background-white;
+    border: none;
+    outline: none;
+    box-shadow: none;
+    color: colors.$text-grey;
+
+    &:hover,
+    &:focus,
+    &:focus-visible,
+    &:active {
+        background: colors.$background-offwhite;
+        border: none;
+        outline: none;
+        box-shadow: none;
+    }
+
+    img {
+        width: 16px;
+        height: 14px;
+        display: block;
+        filter: brightness(0) saturate(100%) opacity(0.55);
+    }
+}
+
 .wbk_bookings__buttonNavigation {
     display: flex;
     gap: 10px;

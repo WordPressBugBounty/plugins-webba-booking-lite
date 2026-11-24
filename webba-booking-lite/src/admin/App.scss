@@ -131,6 +131,13 @@
     transition: background-color 0.2s ease, color 0.2s ease;
 }
 
+.wbk_bookingManagement {
+    @include wbk-admin-color-tokens;
+    font-family: typography.$font-primary;
+    font-weight: 300;
+    color: var(--wbk-admin-text-black);
+}
+
 .wbk_sidebar__container {
     @include wbk-admin-color-tokens;
 }

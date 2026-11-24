@@ -328,7 +328,7 @@ export const createSelectCustomField: FormComponentConstructor<any> = ({
                     id: form.defaultValue.id,
                 })
             }
-        }, [options, form.fields[name].value])
+        }, [form.fields[name].value])
 
         // update sourced options if there is any connection
         useLayoutEffect(() => {

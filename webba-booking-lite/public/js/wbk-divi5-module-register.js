@@ -1,6 +1,7 @@
 (function () {
     var metadata = window.wbkDivi5ModuleMetadata || null
     var packageMetadata = window.wbkDivi5PackageModuleMetadata || null
+    var managementMetadata = window.wbkDivi5BookingManagementModuleMetadata || null
     var pickerData = metadata && metadata.wbkPickerData ? metadata.wbkPickerData : null
     var appearanceDefaults = metadata && metadata.wbkAppearanceDefaults ? metadata.wbkAppearanceDefaults : {}
     var advancedAppearanceLocked = !!(
@@ -13,6 +14,7 @@
         (metadata && metadata.wbkUpgradeMessage) || 'Available in PLUS'
     var registrationKey = '__wbkDivi5ModuleRegistered'
     var packageRegistrationKey = '__wbkDivi5PackageModuleRegistered'
+    var managementRegistrationKey = '__wbkDivi5BookingManagementModuleRegistered'
     var hookAttachedKey = '__wbkDivi5ModuleHookAttached'
     var modalNode = null
     var advancedStyleKeys = [
@@ -807,6 +809,56 @@
         }
     }
 
+    var performManagementRegistration = function () {
+        var registerModule = getRegisterModule()
+        var React = getReact()
+
+        if (
+            !registerModule ||
+            !React ||
+            !managementMetadata ||
+            !managementMetadata.name ||
+            window[managementRegistrationKey]
+        ) {
+            return !!window[managementRegistrationKey]
+        }
+
+        var editRenderer = function (props) {
+            var attrs = props && props.attrs ? props.attrs : {}
+
+            return React.createElement(
+                'div',
+                {
+                    className: 'wbk_divi_booking_management_scope',
+                    style: buildAppearanceStyle(attrs),
+                },
+                React.createElement('div', {
+                    className: 'wbk_booking_management',
+                })
+            )
+        }
+
+        try {
+            registerModule(managementMetadata, {
+                renderers: {
+                    edit: editRenderer,
+                },
+                callbacks: {},
+            })
+            window[managementRegistrationKey] = true
+            return true
+        } catch (error) {
+            if (window.console && window.console.error) {
+                window.console.error('WBK Divi5 booking management register failed', error)
+            }
+            var errorMessage = error && error.message ? String(error.message) : String(error)
+            if (errorMessage.indexOf('You cannot use `divi` namespace') !== -1) {
+                window[managementRegistrationKey] = 'failed-namespace'
+            }
+            return false
+        }
+    }
+
     var attachHook = function () {
         if (window[hookAttachedKey]) {
             return
@@ -1093,9 +1145,20 @@
         )
     }
 
+    var isManagementRegistrationSettled = function () {
+        if (!managementMetadata || !managementMetadata.name) {
+            return true
+        }
+        return (
+            performManagementRegistration() ||
+            window[managementRegistrationKey] === 'failed-namespace'
+        )
+    }
+
     attachHook()
     isBookingRegistrationSettled()
     isPackageRegistrationSettled()
+    isManagementRegistrationSettled()
     attachAdvancedAppearanceLock()
 
     var attempts = 0
@@ -1104,7 +1167,9 @@
         attachHook()
         markDiviAdvancedAppearanceControls()
         if (
-            (isBookingRegistrationSettled() && isPackageRegistrationSettled()) ||
+            (isBookingRegistrationSettled() &&
+                isPackageRegistrationSettled() &&
+                isManagementRegistrationSettled()) ||
             attempts > 1200
         ) {
             window.clearInterval(interval)

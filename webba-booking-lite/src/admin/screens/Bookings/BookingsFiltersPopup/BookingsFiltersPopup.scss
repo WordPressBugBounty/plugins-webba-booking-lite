@@ -1,0 +1,49 @@
+.wbk_bookingsFiltersPopup {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    max-height: 100%;
+}
+
+.wbk_bookingsFiltersPopup__header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 16px 20px;
+    border-bottom: 1px solid #e5e7eb;
+    flex-shrink: 0;
+}
+
+.wbk_bookingsFiltersPopup__title {
+    font-size: 20px;
+    font-weight: 500;
+    line-height: 30px;
+    color: #000;
+    margin: 0;
+}
+
+.wbk_bookingsFiltersPopup__closeBtn {
+    all: unset;
+    cursor: pointer;
+    border-radius: 10px;
+    width: 14px;
+    height: 14px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 0 !important;
+}
+
+.wbk_bookingsFiltersPopup__content {
+    flex: 1;
+    overflow-y: auto;
+    padding: 20px;
+}
+
+.wbk_bookingsFiltersPopup__filterForm {
+    display: grid;
+    grid-template-columns: 1fr !important;
+    gap: 16px;
+    margin-top: 0;
+    margin-bottom: 0;
+}

@@ -75,7 +75,7 @@ export const Pagination = ({ table }: PaginationProps) => {
     return (
         <div className="wbk_table__paginationContainer">
             <div className="wbk_table__itemCountWrapper">
-                <p>{__('Show', 'webba-booking-lite')}</p>
+                <span>{__('Show', 'webba-booking-lite')}</span>
                 <select
                     value={table.getState().pagination.pageSize}
                     onChange={(e) => {
@@ -88,7 +88,7 @@ export const Pagination = ({ table }: PaginationProps) => {
                         </option>
                     ))}
                 </select>
-                <p>{__('entries', 'webba-booking-lite')}</p>
+                <span>{__('entries', 'webba-booking-lite')}</span>
             </div>
             {pageCount >= 2 && (
                 <div className="wbk_table__paginationTools">

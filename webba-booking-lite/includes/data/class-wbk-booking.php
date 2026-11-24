@@ -27,20 +27,21 @@ class WBK_Booking extends WBK_Model_Object
     }
 
     /**
-     * get end time of the bookings
-     * based on start time and duration
-     * @return int timestamp
+     * End time of the booking.
+     * Unit stays are measured from the start date. Service appointments use the booked time.
+     * An empty unit id is not a unit booking; admin saves store that as an empty string.
+     *
+     * @return int|null timestamp
      */
     public function get_end()
     {
         if (!isset($this->fields["time"])) {
             return null;
         }
-        if (isset($this->fields["unit_id"])) {
+        if ($this->get_unit_id() > 0) {
             return $this->fields["day"] + $this->fields["duration"] * 60;
-        } else {
-            return $this->fields["time"] + $this->fields["duration"] * 60;
         }
+        return $this->fields["time"] + $this->fields["duration"] * 60;
     }
 
     public function set_parameters(

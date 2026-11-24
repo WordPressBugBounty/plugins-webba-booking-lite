@@ -13,8 +13,8 @@ import iconBookings from '../../../../public/images/icon-calendar.svg'
 import { Bookings } from './pages/Bookings/Bookings'
 import { Packages } from './pages/Packages/Packages'
 import { Button } from '../../components/Button/Button'
-import { BookingFormProvider } from '../../providers/BookingFormProvider/BookingFormProvider'
 import { BookingForm } from '../BookingForm/BookingForm'
+import iconPackages from '../../../../public/images/icon-packages.svg'
 const { render } = wp.element
 
 export const UserDashboard = () => {
@@ -57,7 +57,7 @@ export const UserDashboard = () => {
                 items.push({
                     slug: 'my-packages',
                     label: wording?.packages || __('My Packages', 'webba-booking-lite'),
-                    icon: iconBookings,
+                    icon: iconPackages,
                     onClick: () => { },
                 })
             }

@@ -1,0 +1,57 @@
+{
+  "name": "webba/booking-management",
+  "d4Shortcode": "webba_booking_management",
+  "moduleClassName": "webba_booking_management",
+  "moduleOrderClassName": "webba_booking_management",
+  "title": "Webba Booking Management",
+  "titles": "Webba Booking Management",
+  "moduleIcon": "divi/module-code",
+  "category": "module",
+  "keywords": ["webba", "booking", "management"],
+  "attributes": {
+    "module": {
+      "type": "object",
+      "selector": "{{selector}}",
+      "settings": {
+        "meta": {
+          "meta": {}
+        },
+        "advanced": {
+          "html": {},
+          "link": {},
+          "text": {}
+        },
+        "decoration": {
+          "background": {},
+          "border": {},
+          "boxShadow": {},
+          "spacing": {},
+          "sizing": {},
+          "position": {},
+          "transform": {},
+          "scroll": {},
+          "animation": {},
+          "conditions": {},
+          "disabledOn": {}
+        }
+      }
+    },
+    "content": {
+      "type": "object",
+      "settings": {
+        "advanced": {}
+      }
+    }
+  },
+  "customCssFields": {},
+  "settings": {
+    "content": "auto",
+    "design": "auto",
+    "advanced": "auto",
+    "groups": {}
+  },
+  "wrapper": {
+    "status": true,
+    "tag": "div"
+  }
+}

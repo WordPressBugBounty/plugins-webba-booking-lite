@@ -191,7 +191,11 @@ class WBK_Gutenberg_Booking_Form_Block
      */
     public static function filter_block_type_args($args, $block_name)
     {
-        $appearance_blocks = ['webba-booking/form', 'webba-booking/packages'];
+        $appearance_blocks = [
+            'webba-booking/form',
+            'webba-booking/packages',
+            'webba-booking/booking-management',
+        ];
         if (!in_array($block_name, $appearance_blocks, true) || !is_array($args)) {
             return $args;
         }
@@ -228,6 +232,13 @@ class WBK_Gutenberg_Booking_Form_Block
         }
         if (wp_script_is('webba-booking-packages-editor-script', 'registered')) {
             wp_add_inline_script('webba-booking-packages-editor-script', $script, 'before');
+        }
+        if (wp_script_is('webba-booking-booking-management-editor-script', 'registered')) {
+            wp_add_inline_script(
+                'webba-booking-booking-management-editor-script',
+                $script,
+                'before'
+            );
         }
     }
 

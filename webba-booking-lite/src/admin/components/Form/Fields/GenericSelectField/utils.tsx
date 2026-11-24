@@ -1,4 +1,4 @@
-import { dispatch, useDispatch, useSelect } from "@wordpress/data";
+import { dispatch, select, useDispatch, useSelect } from "@wordpress/data";
 import { FormFieldMisc, IOption } from "../../types";
 import { store_name } from "../../../../../store/backend";
 import apiFetch from "@wordpress/api-fetch";
@@ -305,8 +305,35 @@ export const isDependentField = (model: string, field: string) => {
   return fieldConnection[model] && fieldConnection[model][field];
 };
 
+const formatTimestampDay = (dayValue: string) => {
+  if (!/^\d{9,}$/.test(dayValue)) {
+    return dayValue;
+  }
+
+  const timestamp = Number(dayValue);
+  if (!Number.isFinite(timestamp)) {
+    return dayValue;
+  }
+
+  // @ts-ignore
+  const timezone = select(store_name).getPreset()?.settings?.timezone;
+  try {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: timezone || undefined,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date(timestamp * 1000));
+  } catch (error) {
+    return dayValue;
+  }
+};
+
 const normalizeFormDataForRequest = (formData: Record<string, string>) => {
   const normalizedFormData: Record<string, string> = { ...formData };
+  if (normalizedFormData.day) {
+    normalizedFormData.day = formatTimestampDay(String(normalizedFormData.day));
+  }
   if (!normalizedFormData.service_id && normalizedFormData.appointment_service_id) {
     normalizedFormData.service_id = String(normalizedFormData.appointment_service_id);
   }
@@ -399,6 +426,8 @@ const resolveDependencyMet = (model: string, dependentField: string, formData: R
   return true;
 };
 
+const connectedOptionRequestVersions = new Map<string, number>();
+
 export const fetchConnectedOptions = async (
   model: string,
   field: string,
@@ -408,23 +437,35 @@ export const fetchConnectedOptions = async (
     fieldConnection[model][dependentField].includes(field)
   );
 
-  dependentFields.forEach((dependentField) => {
-    // @ts-ignore
-    dispatch(store_name).setFieldLoading(model, dependentField, true);
-  });
-
+  const fieldsByRequest = new Map<string, string[]>();
   for (const dependentField of dependentFields) {
-    const isValid = resolveDependencyMet(model, dependentField, formData);
-    // Settings fields return only the requested field's options. Appointment
-    // parent endpoints return multiple dependent maps in one response.
+    if (!resolveDependencyMet(model, dependentField, formData)) {
+      continue;
+    }
+
     const requestField =
       model === "settings"
         ? mapRequestField(dependentField)
         : resolveRequestField(field, dependentField);
-    const formPayload = normalizeFormDataForRequest(formData);
+    const groupedFields = fieldsByRequest.get(requestField) || [];
+    groupedFields.push(dependentField);
+    fieldsByRequest.set(requestField, groupedFields);
+  }
 
-    try {
-      if (isValid) {
+  const formPayload = normalizeFormDataForRequest(formData);
+
+  await Promise.all(
+    Array.from(fieldsByRequest.entries()).map(async ([requestField, fieldsToLoad]) => {
+      const versionKey = `${model}:${requestField}`;
+      const version = (connectedOptionRequestVersions.get(versionKey) || 0) + 1;
+      connectedOptionRequestVersions.set(versionKey, version);
+
+      fieldsToLoad.forEach((dependentField) => {
+        // @ts-ignore
+        dispatch(store_name).setFieldLoading(model, dependentField, true);
+      });
+
+      try {
         const options = await apiFetch({
           path: `/wbk/v2/get-field-options/`,
           method: "POST",
@@ -435,14 +476,22 @@ export const fetchConnectedOptions = async (
           },
         });
 
+        if (connectedOptionRequestVersions.get(versionKey) !== version) {
+          return;
+        }
+
         // @ts-ignore
         dispatch(store_name).setFieldOptions(model, requestField, options);
+      } finally {
+        if (connectedOptionRequestVersions.get(versionKey) === version) {
+          fieldsToLoad.forEach((dependentField) => {
+            // @ts-ignore
+            dispatch(store_name).setFieldLoading(model, dependentField, false);
+          });
+        }
       }
-    } finally {
-      // @ts-ignore
-      dispatch(store_name).setFieldLoading(model, dependentField, false);
-    }
-  }
+    })
+  );
 };
 
 export const isModelOptions = (options: string | Record<string, string>) =>

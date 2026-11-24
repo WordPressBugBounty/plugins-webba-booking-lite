@@ -269,6 +269,10 @@ class WBK_Assets_Manager
         if (!$has_ud_shortcode) {
             $has_ud_shortcode = $this->has_shortcode('webbabooking');
         }
+        $has_booking_management_shortcode =
+            $this->has_shortcode('webba_booking_management') ||
+            (class_exists('WBK_Gutenberg_Booking_Management_Block') &&
+                WBK_Gutenberg_Booking_Management_Block::page_uses_booking_management());
 
         if (isset($_GET['ct_builder'])) {
             return;
@@ -297,11 +301,28 @@ class WBK_Assets_Manager
             if ($item[0] == 'frontend6' && $has_shortcode) {
                 wp_enqueue_style($item[2], $item[3], $item[4], $item[5]);
             }
+            if (
+                $item[0] == 'booking-management' &&
+                $has_booking_management_shortcode
+            ) {
+                wp_enqueue_style($item[2], $item[3], $item[4], $item[5]);
+            }
         }
         foreach ($this->js as $item) {
             if ($item[0] == 'frontend6' && $has_shortcode) {
                 wp_enqueue_script($item[2], $item[3], $item[4], $item[5], true);
             }
+            if (
+                $item[0] == 'booking-management' &&
+                $has_booking_management_shortcode
+            ) {
+                wp_enqueue_script($item[2], $item[3], $item[4], $item[5], true);
+            }
+        }
+
+        if ($has_booking_management_shortcode) {
+            wp_enqueue_style('editor-buttons');
+            wp_enqueue_media();
         }
     }
     /**

@@ -1,0 +1,19 @@
+.wrapper {
+    width: 100%;
+    position: relative;
+
+    &,
+    * {
+        box-sizing: border-box;
+    }
+}
+
+.loginWrapper {
+    max-width: 448px;
+    margin-left: auto;
+    margin-right: auto;
+}
+
+.tableWrapper {
+    width: 100%;
+}

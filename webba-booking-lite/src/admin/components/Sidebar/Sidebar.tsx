@@ -173,7 +173,8 @@ export const Sidebar = () => {
         return null
     }
 
-    const portalTarget = document.getElementById('wpwrap')
+    const portalTarget =
+        document.getElementById('wpwrap') || document.body
 
     if (!portalTarget) {
         return null

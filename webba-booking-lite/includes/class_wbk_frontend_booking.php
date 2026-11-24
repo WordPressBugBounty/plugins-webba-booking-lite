@@ -33,7 +33,12 @@ class WBK_Frontend_Booking
             $this,
             'wbk_user_dashboard_shortcode',
         ]);
+        add_shortcode('webba_booking_management', [
+            $this,
+            'wbk_booking_management_shortcode',
+        ]);
         add_shortcode('webba_gc', [$this, 'wbk_gift_card_shortcode']);
+        add_filter('body_class', [$this, 'wbk_booking_management_body_class']);
         add_shortcode('webba_packages', [$this, 'wbk_packages_shortcode']);
     }
 
@@ -465,6 +470,28 @@ class WBK_Frontend_Booking
             [],
             false
         );
+    }
+
+    public function wbk_booking_management_shortcode()
+    {
+        return WBK_Renderer::load_template(
+            'frontend_v6/booking_management',
+            [],
+            false
+        );
+    }
+
+    public function wbk_booking_management_body_class($classes)
+    {
+        if (
+            $this->has_shortcode('webba_booking_management') ||
+            (class_exists('WBK_Gutenberg_Booking_Management_Block') &&
+                WBK_Gutenberg_Booking_Management_Block::page_uses_booking_management())
+        ) {
+            $classes[] = 'webba-booking-wp-root';
+        }
+
+        return $classes;
     }
 
     protected function start_frontend_session()

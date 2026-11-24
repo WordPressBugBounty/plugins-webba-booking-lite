@@ -848,14 +848,29 @@ const reducer = (state: State = DEFAULT_STATE, action: Action): State => {
       };
     }
     case "SET_FIELD_OPTIONS": {
+      const previousModelFields = state.fieldOptions[action.model] || {};
+      const incomingModelFields = action.options?.[action.model] || {};
+      let optionsChanged = false;
+      const nextModelFields = { ...previousModelFields };
+
+      Object.keys(incomingModelFields).forEach((fieldName) => {
+        const nextFieldOptions = incomingModelFields[fieldName];
+        if (sameFieldOptions(previousModelFields[fieldName], nextFieldOptions)) {
+          return;
+        }
+        nextModelFields[fieldName] = nextFieldOptions;
+        optionsChanged = true;
+      });
+
+      if (!optionsChanged) {
+        return state;
+      }
+
       return {
         ...state,
         fieldOptions: {
           ...state.fieldOptions,
-          [action.model]: {
-            ...state.fieldOptions[action.model],
-            ...action.options[action.model],
-          },
+          [action.model]: nextModelFields,
         },
       };
     }
@@ -976,6 +991,37 @@ const reducer = (state: State = DEFAULT_STATE, action: Action): State => {
     default:
       return state;
   }
+};
+
+const sameFieldOptions = (previous: unknown, next: unknown) => {
+  if (previous === next) {
+    return true;
+  }
+
+  const previousOptions = fieldOptionsContent(previous);
+  const nextOptions = fieldOptionsContent(next);
+  if (previousOptions === nextOptions) {
+    return true;
+  }
+  if (!previousOptions || !nextOptions) {
+    return false;
+  }
+
+  try {
+    return JSON.stringify(previousOptions) === JSON.stringify(nextOptions);
+  } catch (error) {
+    return false;
+  }
+};
+
+const fieldOptionsContent = (fieldState: unknown) => {
+  if (!fieldState || typeof fieldState !== "object" || Array.isArray(fieldState)) {
+    return fieldState;
+  }
+
+  const content = { ...(fieldState as Record<string, unknown>) };
+  delete content.loading;
+  return content;
 };
 
 const selectors = {
@@ -1206,7 +1252,11 @@ export const store = createReduxStore("webba_booking/data_store", {
   },
 });
 
-register(store);
-
 export const store_name = "webba_booking/data_store";
+
+try {
+  register(store);
+} catch (error) {
+  // Already registered by another bundle on the same page.
+}
 export const default_state = DEFAULT_STATE;

@@ -5931,6 +5931,150 @@ When Disabled: The \'From email\' value is used as the reply-to address for noti
             ],
         );
 
+        wbk_opt()->add_option(
+            "wbk_user_dashboard_packages_title",
+            "text",
+            __("My Packages title", "webba-booking-lite"),
+            "wbk_translation_settings_section",
+            [
+                "default" => __("My Packages", "webba-booking-lite"),
+                "not_translated_title" => "My Packages title",
+                "popup" => __(
+                    "Specify the title for the My Packages section",
+                    "webba-booking-lite",
+                ),
+                "tab" => "user-dashboard",
+            ],
+        );
+
+        wbk_opt()->add_option(
+            "wbk_user_dashboard_packages_button_text",
+            "text",
+            __("Buy a package button text", "webba-booking-lite"),
+            "wbk_translation_settings_section",
+            [
+                "default" => __("Buy a package", "webba-booking-lite"),
+                "tab" => "user-dashboard",
+                "not_translated_title" => "Buy a package button text",
+                "popup" => __(
+                    "Specify the text for the Buy a package button",
+                    "webba-booking-lite",
+                ),
+            ],
+        );
+
+        wbk_opt()->add_option(
+            "wbk_user_dashboard_packages_no_packages_message",
+            "text",
+            __("No packages message", "webba-booking-lite"),
+            "wbk_translation_settings_section",
+            [
+                "default" => __("You do not have any visit packages yet.", "webba-booking-lite"),
+                "tab" => "user-dashboard",
+                "not_translated_title" => "No packages message",
+                "popup" => __(
+                    "Specify the message to display when no packages are available in the Users dashboard.",
+                    "webba-booking-lite",
+                ),
+            ],
+        );
+
+        wbk_opt()->add_option(
+            "wbk_user_dashboard_packages_remaining_visits_label",
+            "text",
+            __("Remaining visits label", "webba-booking-lite"),
+            "wbk_translation_settings_section",
+            [
+                "default" => __("Remaining visits:", "webba-booking-lite"),
+                "tab" => "user-dashboard",
+                "not_translated_title" => "Remaining visits label",
+                "popup" => __(
+                    "Specify the label for the Remaining visits section",
+                    "webba-booking-lite",
+                ),
+            ],
+        );
+
+        wbk_opt()->add_option(
+            "wbk_user_dashboard_packages_status_label",
+            "text",
+            __("Status label", "webba-booking-lite"),
+            "wbk_translation_settings_section",
+            [
+                "default" => __("Status:", "webba-booking-lite"),
+                "tab" => "user-dashboard",
+                "not_translated_title" => "Status label",
+                "popup" => __(
+                    "Specify the label for the Status section",
+                    "webba-booking-lite",
+                ),
+            ],
+        );
+
+        wbk_opt()->add_option(
+            "wbk_user_dashboard_packages_expires_label",
+            "text",
+            __("Expires label", "webba-booking-lite"),
+            "wbk_translation_settings_section",
+            [
+                "default" => __("Expires:", "webba-booking-lite"),
+                "tab" => "user-dashboard",
+                "not_translated_title" => "Expires label",
+                "popup" => __(
+                    "Specify the label for the Expires section",
+                    "webba-booking-lite",
+                ),
+            ],
+        );
+
+        wbk_opt()->add_option(
+            "wbk_user_dashboard_packages_min_interval_days_label",
+            "text",
+            __("Min interval days label", "webba-booking-lite"),
+            "wbk_translation_settings_section",
+            [
+                "default" => __("Min days between visits:", "webba-booking-lite"),
+                "tab" => "user-dashboard",
+                "not_translated_title" => "Min interval days label",
+                "popup" => __(
+                    "Specify the label for the Min interval days section",
+                    "webba-booking-lite",
+                ),
+            ],
+        );
+
+        wbk_opt()->add_option(
+            "wbk_user_dashboard_packages_max_visits_per_week_label",
+            "text",
+            __("Max visits per week label", "webba-booking-lite"),
+            "wbk_translation_settings_section",
+            [
+                "default" => __("Max / week:", "webba-booking-lite"),
+                "tab" => "user-dashboard",
+                "not_translated_title" => "Max visits per week label",
+                "popup" => __(
+                    "Specify the label for the Max visits per week section",
+                    "webba-booking-lite",
+                ),
+            ],
+        );
+
+        wbk_opt()->add_option(
+            "wbk_user_dashboard_packages_max_visits_per_month_label",
+            "text",
+            __("Max visits per month label", "webba-booking-lite"),
+            "wbk_translation_settings_section",
+            [
+                "default" => __("Max / month:", "webba-booking-lite"),
+                "tab" => "user-dashboard",
+                "not_translated_title" => "Max visits per month label",
+                "popup" => __(
+                    "Specify the label for the Max visits per month section",
+                    "webba-booking-lite",
+                ),
+            ],
+        );
+
         /*
         wbk_opt()->add_option(
             'wbk_places_selection_mode',

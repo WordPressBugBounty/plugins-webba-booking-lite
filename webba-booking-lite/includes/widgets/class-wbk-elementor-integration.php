@@ -62,10 +62,13 @@ class WBK_Elementor_Integration
             '/includes/widgets/class-wbk-elementor-booking-form-widget.php';
         require_once WP_WEBBA_BOOKING__PLUGIN_DIR .
             '/includes/widgets/class-wbk-elementor-package-form-widget.php';
+        require_once WP_WEBBA_BOOKING__PLUGIN_DIR .
+            '/includes/widgets/class-wbk-elementor-booking-management-widget.php';
 
         $widget_class_names = [
             'WBK_Elementor_Booking_Form_Widget',
             'WBK_Elementor_Package_Form_Widget',
+            'WBK_Elementor_Booking_Management_Widget',
         ];
 
         foreach ($widget_class_names as $widget_class_name) {
@@ -93,6 +96,9 @@ class WBK_Elementor_Integration
         wp_enqueue_style('wbk-frontend-style-config');
         wp_enqueue_style('wbk-frontend6');
         wp_enqueue_script('wbk-frontend-v6-script');
+        if (class_exists('WBK_Gutenberg_Booking_Management_Block')) {
+            WBK_Gutenberg_Booking_Management_Block::enqueue_frontend_assets();
+        }
 
         $this->assets_enqueued = true;
     }
