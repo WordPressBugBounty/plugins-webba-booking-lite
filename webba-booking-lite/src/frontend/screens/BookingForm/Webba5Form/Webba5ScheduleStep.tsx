@@ -13,8 +13,25 @@ type BookingState = ReturnType<typeof useWebba5Booking>
 
 export const Webba5ScheduleStep = ({ booking }: { booking: BookingState }) => {
     const wording = useWording()
-    const durationLabel = booking.selectedService?.duration
-        ? minutesToText(Number(booking.selectedService.duration), {
+    const rangePlace = booking.selectedService?.places?.[0]
+    const rangeMinutes =
+        booking.selectedService?.time_selection === 'start_end' &&
+        rangePlace?.end_time != null &&
+        rangePlace?.timeslot != null &&
+        Number(rangePlace.end_time) > Number(rangePlace.timeslot)
+            ? Math.round(
+                  (Number(rangePlace.end_time) - Number(rangePlace.timeslot)) /
+                      60
+              )
+            : null
+    const durationSource =
+        rangeMinutes != null && rangeMinutes > 0
+            ? rangeMinutes
+            : booking.selectedService?.duration
+              ? Number(booking.selectedService.duration)
+              : null
+    const durationLabel = durationSource
+        ? minutesToText(durationSource, {
               h: wording.hour,
               min: wording.minute,
               d: wording.day || 'd',

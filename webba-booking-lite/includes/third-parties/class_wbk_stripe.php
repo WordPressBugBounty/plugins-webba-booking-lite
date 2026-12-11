@@ -281,6 +281,30 @@ class WBK_Stripe {
         }
     }
 
+    /**
+     * Fire the unified payment failure action and build a failure response.
+     *
+     * @param array  $booking_ids   Booking IDs.
+     * @param string $error_message Error message.
+     * @return array
+     */
+    protected function payment_failed( $booking_ids, $error_message ) {
+        /**
+         * Fires when a gateway payment fails.
+         *
+         * @param array  $booking_ids Booking IDs.
+         * @param string $gateway     Gateway slug.
+         * @param string $error       Error message.
+         */
+        do_action(
+            'wbk_payment_failed',
+            $booking_ids,
+            'stripe',
+            $error_message
+        );
+        return [0, $error_message];
+    }
+
     public function charge(
         $booking_ids,
         $payment_details,

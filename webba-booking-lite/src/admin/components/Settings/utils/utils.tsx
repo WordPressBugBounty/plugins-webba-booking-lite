@@ -319,6 +319,7 @@ export const buildModelFromSettingsFields = ({
                     radio_type: field.radio_type || '',
                     column_count: field.column_count || undefined,
                     max_length: field.max_length || undefined,
+                    clearable: field.clearable || false,
                 },
                 tab: field.tab || '',
                 dependency: field.dependency || [],

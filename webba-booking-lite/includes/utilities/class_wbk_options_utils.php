@@ -43,7 +43,10 @@ class WBK_Options_Utils
         $redirect_url = get_option('wbk_stripe_redirect_url_new', '');
 
         if ($redirect_url && is_numeric($redirect_url)) {
-            return get_permalink($redirect_url);
+            $permalink = get_permalink((int) $redirect_url);
+            if (is_string($permalink) && $permalink !== '') {
+                return $permalink;
+            }
         }
 
         return '';

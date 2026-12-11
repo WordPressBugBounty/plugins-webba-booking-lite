@@ -33,11 +33,6 @@ class WBK_Request_Manager {
                 "callback"            => [$this, "resend_email"],
                 "permission_callback" => [$this, "resend_email_permission"],
             ] );
-            register_rest_route( "wbk/v1", "/get-wp-users/", [
-                "methods"             => "POST",
-                "callback"            => [$this, "get_wp_users"],
-                "permission_callback" => [$this, "get_wp_users_permission"],
-            ] );
             register_rest_route( "wbk/v1", "/csv-export/", [
                 "methods"             => "POST",
                 "callback"            => [$this, "wbk_csv_export"],
@@ -275,6 +270,11 @@ class WBK_Request_Manager {
             register_rest_route( "webba-booking/v1", "/get-service-time-slots/", [
                 "methods"             => "GET",
                 "callback"            => [$this, "get_service_time_slots"],
+                "permission_callback" => [$this, "get_service_time_slots_permission"],
+            ] );
+            register_rest_route( "webba-booking/v1", "/get-service-time-range-options/", [
+                "methods"             => "GET",
+                "callback"            => [$this, "get_service_time_range_options"],
                 "permission_callback" => [$this, "get_service_time_slots_permission"],
             ] );
             register_rest_route( "webba-booking/v1", "/get-recurring-booking-time-slots/", [
@@ -536,6 +536,7 @@ class WBK_Request_Manager {
                 $response_data["payment_required"] = false;
                 $response_data["message"] = get_option( "wbk_pay_on_arrival_message", "" );
                 $response_data["payment_details"] = $payment_details;
+                do_action( "wbk_payment_method_selected", $booking_ids, $payment_method );
                 break;
             case "bank":
                 foreach ( $booking_ids as $booking_id ) {
@@ -549,6 +550,7 @@ class WBK_Request_Manager {
                 $response_data["payment_required"] = false;
                 $response_data["message"] = get_option( "wbk_bank_transfer_message", "" );
                 $response_data["payment_details"] = $payment_details;
+                do_action( "wbk_payment_method_selected", $booking_ids, $payment_method );
                 break;
             case "square":
                 break;
@@ -556,7 +558,13 @@ class WBK_Request_Manager {
                 $response_data["payment_required"] = false;
                 break;
         }
-        return $response_data;
+        return apply_filters(
+            "wbk_after_process_payment_method",
+            $response_data,
+            $booking_ids,
+            $payment_method,
+            $params
+        );
     }
 
     function login( $request ) {
@@ -581,10 +589,6 @@ class WBK_Request_Manager {
     }
 
     public function wbk_csv_export_permission() {
-        return true;
-    }
-
-    public function get_wp_users_permission( $request ) {
         return true;
     }
 
@@ -639,16 +643,6 @@ class WBK_Request_Manager {
         return $response;
     }
 
-    public function get_wp_users( $request ) {
-        WBK_Translation_Processor::switch_to_locale_from_get_param();
-        $data = [
-            "none_admin_users" => WBK_User_Utils::get_none_admin_wp_users(),
-        ];
-        $response = new \WP_REST_Response($data);
-        $response->set_status( 200 );
-        return $response;
-    }
-
     public function appointments_status_change( $request ) {
         WBK_Translation_Processor::switch_to_locale_from_get_param();
         $table = trim( sanitize_text_field( $request["table"] ) );
@@ -662,11 +656,17 @@ class WBK_Request_Manager {
         global $wpdb;
         $table = WbkData()->tables->get_element_at( $table );
         $table_name = $table->get_table_name();
-        $wpdb->update( $table_name, [
-            "status" => $status,
-        ], [
-            "id" => $row_id,
-        ] );
+        $appointments_table_name = get_option( "wbk_db_prefix", "" ) . "wbk_appointments";
+        if ( $table_name === $appointments_table_name && ctype_digit( $row_id ) ) {
+            // Route through the model util so wbk_booking_status_changed and related hooks fire.
+            WBK_Model_Utils::set_booking_status( (int) $row_id, $status );
+        } else {
+            $wpdb->update( $table_name, [
+                "status" => $status,
+            ], [
+                "id" => $row_id,
+            ] );
+        }
         $bf = new WBK_Booking_Factory();
         $bf->update( $row_id );
         $response = new \WP_REST_Response();
@@ -835,6 +835,7 @@ class WBK_Request_Manager {
             $booking_services = [];
             $quantities = [];
             $staff_members = [];
+            $durations = [];
             foreach ( $places as $service_id => $slots ) {
                 if ( !WBK_Validator::check_integer( $service_id, 1, 2758537351 ) ) {
                     return new WP_REST_Response([
@@ -863,6 +864,13 @@ class WBK_Request_Manager {
                     $booking_services[] = intval( $service_id );
                     $quantities[] = intval( $quantity );
                     $staff_members[] = ( isset( $slot["staff_member_id"] ) ? intval( $slot["staff_member_id"] ) : null );
+                    $slot_duration = null;
+                    if ( isset( $slot["duration"] ) && is_numeric( $slot["duration"] ) ) {
+                        $slot_duration = intval( $slot["duration"] );
+                    } elseif ( isset( $slot["end_time"] ) && is_numeric( $slot["end_time"] ) ) {
+                        $slot_duration = (int) ((intval( $slot["end_time"] ) - intval( $time )) / 60);
+                    }
+                    $durations[] = $slot_duration;
                 }
             }
             $name = ( isset( $params["first_name"] ) && isset( $params["last_name"] ) ? sanitize_text_field( $params["first_name"] . " " . $params["last_name"] ) : "blank" );
@@ -890,6 +898,12 @@ class WBK_Request_Manager {
                     $desc,
                     $extra_data
                 );
+                $service_obj = new WBK_Service($service);
+                $duration_minutes = (int) $service_obj->get_duration();
+                if ( isset( $durations[$i] ) && is_numeric( $durations[$i] ) && (int) $durations[$i] > 0 ) {
+                    $duration_minutes = (int) $durations[$i];
+                }
+                $booking->set( "duration", $duration_minutes );
                 if ( isset( $staff_members[$i] ) && $staff_members[$i] !== null ) {
                     $booking->set_staff_member( $staff_members[$i] );
                 }
@@ -1034,6 +1048,12 @@ class WBK_Request_Manager {
         if ( isset( $payment_data["item_names"] ) ) {
             unset($payment_data["item_names"]);
         }
+        $payment_data = apply_filters(
+            "wbk_calculate_amounts",
+            $payment_data,
+            $params,
+            $request
+        );
         return new WP_REST_Response($payment_data, 200);
     }
 
@@ -1197,6 +1217,24 @@ class WBK_Request_Manager {
                     "message" => __( "Overbooking error", "webba-booking-lite" ),
                 ];
             }
+            $slot_valid = apply_filters(
+                "wbk_validate_slot_for_booking",
+                true,
+                (int) $service_id,
+                (int) $time,
+                (int) $quantity,
+                [
+                    "source"         => "admin_multiple",
+                    "existing_count" => (int) $count,
+                ]
+            );
+            if ( $slot_valid !== true ) {
+                date_default_timezone_set( "UTC" );
+                return [
+                    "status"  => 0,
+                    "message" => ( is_string( $slot_valid ) && $slot_valid !== "" ? $slot_valid : __( "Overbooking error", "webba-booking-lite" ) ),
+                ];
+            }
             $booking_data = [
                 "name"             => $name,
                 "email"            => $email,
@@ -1220,6 +1258,7 @@ class WBK_Request_Manager {
         }
         $booking_factory = new WBK_Booking_Factory();
         $booking_factory->post_production( $appointment_ids );
+        do_action( "wbk_after_multiple_bookings_created", $appointment_ids, $data );
         date_default_timezone_set( "UTC" );
         return [
             "status"      => 1,
@@ -1569,6 +1608,12 @@ class WBK_Request_Manager {
                 $bookings[] = $booking_data;
             }
         }
+        $bookings = apply_filters(
+            "wbk_user_bookings_payload",
+            $bookings,
+            $current_user,
+            $request
+        );
         $data = [
             "bookings" => $bookings,
         ];
@@ -1611,6 +1656,12 @@ class WBK_Request_Manager {
             }
             $packages[] = $pkg->to_public_array();
         }
+        $packages = apply_filters(
+            "wbk_user_packages_payload",
+            $packages,
+            $user_id,
+            $request
+        );
         return new WP_REST_Response([
             "packages" => $packages,
         ], 200);
@@ -1650,6 +1701,7 @@ class WBK_Request_Manager {
                 "expiry_relative_days"        => absint( $product->get( "expiry_relative_days" ) ),
             ];
         }
+        $products = apply_filters( "wbk_package_products_payload", $products, $request );
         return new WP_REST_Response([
             "products" => $products,
         ], 200);
@@ -2148,6 +2200,16 @@ class WBK_Request_Manager {
         }
         $booking = new WBK_Booking($request["booking"]);
         if ( $booking->is_loaded() ) {
+            $can_reschedule = apply_filters(
+                "wbk_dashboard_can_reschedule",
+                true,
+                $booking->get_id(),
+                $time,
+                $request
+            );
+            if ( !$can_reschedule ) {
+                return $this->response_error( __( "This booking isn't eligible for rescheduling.", "webba-booking-lite" ) );
+            }
             $sp = new WBK_Schedule_Processor();
             date_default_timezone_set( get_option( "wbk_timezone", "UTC" ) );
             $day = strtotime( "midnight", $time );
@@ -2173,7 +2235,31 @@ class WBK_Request_Manager {
                     break;
                 }
             }
+            $time_slot_valid = (bool) apply_filters(
+                "wbk_validate_slot_for_booking",
+                $time_slot_valid,
+                (int) $booking->get_service(),
+                (int) $time,
+                (int) $booking->get_quantity(),
+                [
+                    "source"     => "update_booking",
+                    "booking_id" => (int) $booking->get_id(),
+                ]
+            );
             if ( !$time_slot_valid ) {
+                date_default_timezone_set( "UTC" );
+                return $this->response_error( "Wrong time." );
+            }
+            $old_time = (int) $booking->get_start();
+            $reschedule_actor = ( current_user_can( "manage_options" ) ? "admin" : "customer" );
+            $reschedule_allowed = apply_filters(
+                "wbk_before_booking_rescheduled",
+                true,
+                $booking->get_id(),
+                $old_time,
+                $time
+            );
+            if ( !$reschedule_allowed ) {
                 date_default_timezone_set( "UTC" );
                 return $this->response_error( "Wrong time." );
             }
@@ -2186,6 +2272,13 @@ class WBK_Request_Manager {
             $booking->save();
             $bf = new WBK_Booking_Factory();
             $bf->update( $booking->get_id() );
+            do_action(
+                "wbk_booking_rescheduled",
+                $booking->get_id(),
+                $old_time,
+                $time,
+                $reschedule_actor
+            );
             $data = [
                 "booking" => WBK_Model_Utils::get_booking_data( $request["booking"] ),
             ];
@@ -2223,6 +2316,15 @@ class WBK_Request_Manager {
                     return $this->response_error( __( 'This booking isn\'t eligible for cancellation.', "webba-booking-lite" ) );
                 }
             }
+        }
+        $can_cancel = apply_filters(
+            "wbk_dashboard_can_cancel",
+            true,
+            $booking->get_id(),
+            $request
+        );
+        if ( !$can_cancel ) {
+            return $this->response_error( __( 'This booking isn\'t eligible for cancellation.', "webba-booking-lite" ) );
         }
         $bf = new WBK_Booking_Factory();
         if ( $bf->destroy( $request["booking"], "customer" ) == false ) {
@@ -2325,6 +2427,8 @@ class WBK_Request_Manager {
                 "has_description"           => $has_description,
                 "business_days"             => $business_days,
                 "duration"                  => $service->get_duration(),
+                "step"                      => (int) $service->get_step(),
+                "time_selection"            => $service->get_time_selection(),
                 "image"                     => ( !empty( $service->get( "image" ) ) && $service->get( "image" ) ? wp_get_attachment_url( $service->get( "image" ) ) : false ),
                 "price"                     => $service->get( "price" ),
                 "min_quantity"              => $service->get_min_quantity(),
@@ -2345,8 +2449,15 @@ class WBK_Request_Manager {
                 "recurring_payment_mode"    => ( $service->get( "recurring_payment_mode" ) ?: "all" ),
                 "wait_list_enabled"         => WBK_Wait_List_Processor::is_enabled_for_service( (int) $id ),
             ];
+            $service_data = apply_filters(
+                "wbk_frontend_service_data",
+                $service_data,
+                $service,
+                $request
+            );
             $services_arr[] = $service_data;
         }
+        $services_arr = apply_filters( "wbk_frontend_services", $services_arr, $request );
         $service_categories = WBK_Model_Utils::get_service_categories();
         if ( $service_categories === null ) {
             $service_categories = [];
@@ -2364,6 +2475,7 @@ class WBK_Request_Manager {
             ];
             $categories_arr[] = $category_data;
         }
+        $categories_arr = apply_filters( "wbk_frontend_categories", $categories_arr, $request );
         $user = false;
         if ( is_user_logged_in() ) {
             $current_user = wp_get_current_user();
@@ -2395,6 +2507,7 @@ class WBK_Request_Manager {
             ];
             $locations_arr[] = $location_data;
         }
+        $locations_arr = apply_filters( "wbk_frontend_locations", $locations_arr, $request );
         // Get staff members data
         $staff_member_ids = WBK_Model_Utils::get_staff_member_ids();
         $staff_members_arr = [];
@@ -2419,6 +2532,7 @@ class WBK_Request_Manager {
             ];
             $staff_members_arr[] = $staff_member_data;
         }
+        $staff_members_arr = apply_filters( "wbk_frontend_staff_members", $staff_members_arr, $request );
         $unit_ids = WBK_Model_Utils::get_unit_ids();
         $units_arr = [];
         foreach ( $unit_ids as $unit_id ) {
@@ -2478,6 +2592,7 @@ class WBK_Request_Manager {
                 "extra_ids"                       => $unit_extra_ids,
             ];
         }
+        $units_arr = apply_filters( "wbk_frontend_units", $units_arr, $request );
         $extras_catalog = WBK_Model::get_extras();
         $extras_arr = [];
         foreach ( $extras_catalog as $extra_id => $extra_name ) {
@@ -2501,6 +2616,7 @@ class WBK_Request_Manager {
                 "max_quantity"    => $extra->get_max_quantity(),
             ];
         }
+        $extras_arr = apply_filters( "wbk_frontend_extras", $extras_arr, $request );
         $remote_config = WBK_Remote_Config::get_config();
         $admin_theme = get_option( "wbk_admin_theme", "light" );
         $admin_theme = ( $admin_theme === "dark" ? "dark" : "light" );
@@ -2735,6 +2851,10 @@ class WBK_Request_Manager {
                 "apply"                                     => get_option( "wbk_wording_apply", __( "Apply", "webba-booking-lite" ) ),
                 "please_select_service"                     => get_option( "wbk_wording_please_select_service", __( "Please select at least one service.", "webba-booking-lite" ) ),
                 "please_select_timeslot"                    => get_option( "wbk_wording_please_select_timeslot", __( "Please select a time slot for each selected service.", "webba-booking-lite" ) ),
+                "select_start_time"                         => get_option( "wbk_wording_select_start_time", __( "Start time", "webba-booking-lite" ) ),
+                "select_end_time"                           => get_option( "wbk_wording_select_end_time", __( "End time", "webba-booking-lite" ) ),
+                "please_select_start_end"                   => get_option( "wbk_wording_please_select_start_end", __( "Please select a start and end time for each selected service.", "webba-booking-lite" ) ),
+                "no_available_time_ranges"                  => get_option( "wbk_wording_no_available_time_ranges", __( "No available time ranges", "webba-booking-lite" ) ),
                 "please_fill_out_all_fields"                => get_option( "wbk_wording_please_fill_out_all_fields", __( "Please fill out all required fields.", "webba-booking-lite" ) ),
                 "please_select_payment_method"              => get_option( "wbk_wording_please_select_payment_method", __( "Please select a payment method.", "webba-booking-lite" ) ),
                 "please_fill_out_payment_form"              => get_option( "wbk_wording_please_fill_out_payment_form", __( "Please fill out payment form.", "webba-booking-lite" ) ),
@@ -2792,6 +2912,7 @@ class WBK_Request_Manager {
                 "select_a_time"                             => get_option( "wbk_wording_select_a_time", __( "Select a time", "webba-booking-lite" ) ),
                 "adjusted"                                  => get_option( "wbk_wording_adjusted", __( "adjusted", "webba-booking-lite" ) ),
                 "remove_appointment"                        => get_option( "wbk_wording_remove_appointment", __( "Remove appointment", "webba-booking-lite" ) ),
+                "purchase_package"                          => get_option( "wbk_wording_purchase_package", __( "Purchase package", "webba-booking-lite" ) ),
             ],
             "appearance"                  => WBK_Model_Utils::get_appearance_data(),
             "appearance_options"          => get_option( "wbk_appearance_options", [] ),
@@ -2807,6 +2928,8 @@ class WBK_Request_Manager {
             "current_user_id"             => get_current_user_id(),
             "reset_all_data_allowed"      => WBK_Reset_All_Data::current_user_can_reset(),
         ];
+        $data = apply_filters( "wbk_rest_preset", $data, $request );
+        $data = apply_filters( "wbk_frontend_preset", $data, $request );
         $response = new \WP_REST_Response($data);
         $response->set_status( 200 );
         return $response;
@@ -2912,7 +3035,9 @@ class WBK_Request_Manager {
                         "calculate_night_hours"  => false,
                         "filter_availability"    => false,
                     ],
-                    $form["id"] ?? null
+                    $form["id"] ?? null,
+                    true,
+                    ( isset( $form['staff_member_id'] ) ? (int) $form['staff_member_id'] : null )
                 );
                 foreach ( $timeslots as $slot ) {
                     $data[$model]["time"][$slot->start] = sprintf( "%s (%d available)", $slot->formated_time, $slot->free_places );
@@ -3047,7 +3172,7 @@ class WBK_Request_Manager {
                     $data[$model][$field] = WBK_Package_Product::get_validity_starts_options();
                     break;
                 case "services":
-                    $data[$model][$field] = WBK_Model_Utils::get_services();
+                    $data[$model][$field] = WBK_Model_Utils::get_package_eligible_services();
                     break;
                 case "payment_methods":
                 case "package_product_payment_methods":
@@ -3069,7 +3194,7 @@ class WBK_Request_Manager {
                     $data[$model][$field] = WBK_Model_Utils::get_package_product_options();
                     break;
                 case "user_id":
-                    $data[$model][$field] = WBK_User_Utils::get_none_admin_wp_users();
+                    $data[$model][$field] = WBK_User_Utils::get_wp_users();
                     break;
                 default:
                     break;
@@ -3395,7 +3520,7 @@ class WBK_Request_Manager {
                     $data[$model][$field] = WBK_Model_Utils::get_all_payment_methods();
                     break;
                 case "user_id":
-                    $data[$model][$field] = WBK_User_Utils::get_none_admin_wp_users();
+                    $data[$model][$field] = WBK_User_Utils::get_wp_users();
                     break;
                 default:
                     break;
@@ -3970,6 +4095,12 @@ class WBK_Request_Manager {
                     return $date_timestamp >= $start_timestamp && $date_timestamp <= $end_timestamp;
                 } );
             }
+            $filtered_dates = apply_filters(
+                "wbk_frontend_available_dates",
+                array_values( $filtered_dates ),
+                $service_id,
+                $request
+            );
             return new WP_REST_Response([
                 "service_id" => $service_id,
                 "start_date" => $start_date,
@@ -4361,6 +4492,103 @@ class WBK_Request_Manager {
                 "service_id" => $service_id,
                 "date"       => date( "Y-m-d", $day_to_render ),
                 "time_slots" => $formatted_slots,
+            ], 200);
+        } catch ( \Exception $e ) {
+            return new WP_REST_Response([
+                "error" => "Internal server error",
+            ], 500);
+        } finally {
+            date_default_timezone_set( "UTC" );
+        }
+    }
+
+    /**
+     * Start/end time options for services with time_selection = start_end.
+     *
+     * @param WP_REST_Request $request Request object.
+     * @return WP_REST_Response
+     */
+    public function get_service_time_range_options( WP_REST_Request $request ) : WP_REST_Response {
+        try {
+            WBK_Translation_Processor::switch_to_locale_from_get_param();
+            date_default_timezone_set( get_option( "wbk_timezone", "UTC" ) );
+            $service_id = $request->get_param( "service_id" );
+            $date = $request->get_param( "date" );
+            $offset = $request->get_param( "offset" ) ?? 0;
+            $staff_member_id = $request->get_param( "staff_member_id" );
+            $selected_start = $request->get_param( "start" );
+            if ( !is_numeric( $service_id ) ) {
+                return new WP_REST_Response([
+                    "error" => "Invalid service ID",
+                ], 400);
+            }
+            $service = new WBK_Service($service_id);
+            if ( !$service->is_loaded() ) {
+                return new WP_REST_Response([
+                    "error" => "Service not found",
+                ], 404);
+            }
+            if ( !$service->is_start_end_time_selection() ) {
+                return new WP_REST_Response([
+                    "error" => "Service does not use start and end time selection",
+                ], 400);
+            }
+            $staff_member_id_resolved = null;
+            if ( isset( $staff_member_id ) && $staff_member_id !== "" ) {
+                if ( !ctype_digit( (string) $staff_member_id ) && !is_numeric( $staff_member_id ) ) {
+                    return new WP_REST_Response([
+                        "error" => "Wrong staff member ID.",
+                    ], 400);
+                }
+                $staff_member_id_resolved = (int) $staff_member_id;
+                if ( $staff_member_id_resolved !== 0 ) {
+                    $staff_member = new WBK_Staff_Member($staff_member_id_resolved);
+                    if ( !$staff_member->is_loaded() ) {
+                        return new WP_REST_Response([
+                            "error" => "Staff member not found.",
+                        ], 404);
+                    }
+                } else {
+                    $staff_member_id_resolved = null;
+                }
+            }
+            $day = ( is_numeric( $date ) ? (int) $date : strtotime( $date . " 00:00:00" ) );
+            if ( !$day ) {
+                return new WP_REST_Response([
+                    "error" => "Invalid date",
+                ], 400);
+            }
+            $day = strtotime( date( "Y-m-d", $day ) . " 00:00:00" );
+            $sp = new WBK_Schedule_Processor();
+            $sp->load_data();
+            $options = $sp->get_time_range_options_by_day(
+                $day,
+                (int) $service_id,
+                [
+                    "skip_gg_calendar"       => false,
+                    "ignore_preparation"     => false,
+                    "calculate_availability" => true,
+                    "offset"                 => ( is_numeric( $offset ) ? (int) $offset : 0 ),
+                ],
+                $staff_member_id_resolved,
+                ( $selected_start !== null && $selected_start !== "" && is_numeric( $selected_start ) ? (int) $selected_start : null )
+            );
+            $time_format = WBK_Format_Utils::get_time_format();
+            $format_list = function ( $timestamps ) use($time_format) {
+                $out = [];
+                foreach ( $timestamps as $ts ) {
+                    $out[] = [
+                        "time"           => (int) $ts,
+                        "formatted_time" => wp_date( $time_format, (int) $ts, new DateTimeZone(date_default_timezone_get()) ),
+                    ];
+                }
+                return $out;
+            };
+            return new WP_REST_Response([
+                "starts"       => $format_list( $options["starts"] ),
+                "ends"         => $format_list( $options["ends"] ),
+                "min_duration" => (int) $service->get_duration(),
+                "step"         => (int) $service->get_step(),
             ], 200);
         } catch ( \Exception $e ) {
             return new WP_REST_Response([
@@ -4833,6 +5061,12 @@ class WBK_Request_Manager {
                     "message" => "No forms found",
                 ], 404);
             }
+            $all_fields = apply_filters(
+                "wbk_frontend_form_fields",
+                $all_fields,
+                $service_ids,
+                $request
+            );
             return new WP_REST_Response([
                 "success" => true,
                 "data"    => [
@@ -4899,6 +5133,11 @@ class WBK_Request_Manager {
                         ];
                     }
                 }
+                $payment_methods_formatted = apply_filters( "wbk_payment_methods_list", $payment_methods_formatted, [
+                    "scope"      => "package",
+                    "product_id" => (int) $product_id_param,
+                    "request"    => $request,
+                ] );
                 return new WP_REST_Response([
                     "success" => true,
                     "data"    => [
@@ -4928,6 +5167,10 @@ class WBK_Request_Manager {
                         ];
                     }
                 }
+                $payment_methods_formatted = apply_filters( "wbk_payment_methods_list", $payment_methods_formatted, [
+                    "scope"   => "gift_card",
+                    "request" => $request,
+                ] );
                 return new WP_REST_Response([
                     "success" => true,
                     "data"    => [
@@ -5051,6 +5294,12 @@ class WBK_Request_Manager {
                     ];
                 }
             }
+            $payment_methods_formatted = apply_filters( "wbk_payment_methods_list", $payment_methods_formatted, [
+                "scope"       => ( $use_unit ? "unit" : "service" ),
+                "service_ids" => $service_ids,
+                "unit_id"     => $unit_id,
+                "request"     => $request,
+            ] );
             $response_data = [
                 "payment_methods" => $payment_methods_formatted,
             ];
@@ -5323,8 +5572,9 @@ class WBK_Request_Manager {
                 "message" => "Places must be an object with service IDs as keys",
             ], 400);
         }
-        // Extract times in the same order as the services array (one entry per slot).
+        // Extract times in the same order as the services array (one entry per slot / range).
         $times = [];
+        $end_times = [];
         $quantities = [];
         $days = [];
         $slot_counters = [];
@@ -5361,6 +5611,13 @@ class WBK_Request_Manager {
                 ], 400);
             }
             $times[] = $slot_time;
+            $slot_end = null;
+            if ( isset( $slot["end_time"] ) && is_numeric( $slot["end_time"] ) ) {
+                $slot_end = intval( $slot["end_time"] );
+            } elseif ( isset( $slot["duration"] ) && is_numeric( $slot["duration"] ) ) {
+                $slot_end = $slot_time + intval( $slot["duration"] ) * 60;
+            }
+            $end_times[] = $slot_end;
             $quantities[] = ( isset( $slot["quantity"] ) && is_numeric( $slot["quantity"] ) ? $slot["quantity"] : 1 );
             $days[] = strtotime( "today midnight", intval( $slot["day"] ) );
         }
@@ -5448,6 +5705,21 @@ class WBK_Request_Manager {
                 continue;
                 // Skip invalid service
             }
+            $is_start_end = $service->is_start_end_time_selection();
+            $range_end = ( isset( $end_times[$i] ) ? $end_times[$i] : null );
+            $booking_duration = (int) $service->get_duration();
+            if ( $is_start_end ) {
+                if ( $range_end === null || !is_numeric( $range_end ) || (int) $range_end <= $time ) {
+                    $skipped_count++;
+                    continue;
+                }
+                $range_end = (int) $range_end;
+                $booking_duration = (int) (($range_end - $time) / 60);
+                if ( $booking_duration < (int) $service->get_duration() ) {
+                    $skipped_count++;
+                    continue;
+                }
+            }
             // Check if time is in the past
             $ongoing_valid = false;
             if ( get_option( "wbk_allow_ongoing_time_slot", "" ) !== "yes" ) {
@@ -5455,7 +5727,7 @@ class WBK_Request_Manager {
                     $ongoing_valid = true;
                 }
             } else {
-                $end_time_current = $time + $service->get_duration() * 60;
+                $end_time_current = $time + $booking_duration * 60;
                 if ( $time > time() || $time < time() && $end_time_current > time() ) {
                     $ongoing_valid = true;
                 }
@@ -5479,11 +5751,11 @@ class WBK_Request_Manager {
                     continue;
                 }
             }
-            // Prepare booking data for this slot
+            // Prepare booking data for this slot / range
             $booking_data = array_merge( $base_booking_data, [
                 "time"        => $time,
                 "service_id"  => $service_id,
-                "duration"    => $service->get_duration(),
+                "duration"    => $booking_duration,
                 "time_offset" => $offset,
                 "quantity"    => $quantities[$i] ?? 1,
             ] );
@@ -5510,34 +5782,64 @@ class WBK_Request_Manager {
                     $booking_data["number_of_people"] = (string) (int) $number_of_people;
                 }
             }
-            // Validate time slot availability
+            // Validate time slot / range availability
             $day = $days[$i];
             if ( $sp->get_day_status( $day, $service_id, $staff_member_id ) != 1 ) {
                 $skipped_count++;
                 continue;
             }
-            $timeslots = $sp->get_time_slots_by_day(
-                $day,
-                $service_id,
-                [
-                    "skip_gg_calendar"       => false,
-                    "ignore_preparation"     => true,
-                    "calculate_availability" => true,
-                    "offset"                 => $offset,
-                ],
-                null,
-                true,
-                $staff_member_id
-            );
             $time_slot_valid = false;
-            foreach ( $timeslots as $timeslot ) {
-                if ( $timeslot->get_start() == $time ) {
-                    if ( (is_array( $timeslot->get_status() ) || $timeslot->get_status() == 0) && $booking_data["quantity"] <= $timeslot->get_free_places() ) {
-                        $time_slot_valid = true;
-                        break;
+            if ( $is_start_end ) {
+                $time_slot_valid = $sp->is_range_available(
+                    $day,
+                    $service_id,
+                    $time,
+                    $range_end,
+                    [
+                        "skip_gg_calendar"       => false,
+                        "ignore_preparation"     => true,
+                        "calculate_availability" => true,
+                        "offset"                 => $offset,
+                    ],
+                    $staff_member_id,
+                    (int) $booking_data["quantity"]
+                );
+            } else {
+                $timeslots = $sp->get_time_slots_by_day(
+                    $day,
+                    $service_id,
+                    [
+                        "skip_gg_calendar"       => false,
+                        "ignore_preparation"     => true,
+                        "calculate_availability" => true,
+                        "offset"                 => $offset,
+                    ],
+                    null,
+                    true,
+                    $staff_member_id
+                );
+                foreach ( $timeslots as $timeslot ) {
+                    if ( $timeslot->get_start() == $time ) {
+                        if ( (is_array( $timeslot->get_status() ) || $timeslot->get_status() == 0) && $booking_data["quantity"] <= $timeslot->get_free_places() ) {
+                            $time_slot_valid = true;
+                            break;
+                        }
                     }
                 }
             }
+            $time_slot_valid = (bool) apply_filters(
+                "wbk_validate_slot_for_booking",
+                $time_slot_valid,
+                (int) $service_id,
+                (int) $time,
+                (int) $booking_data["quantity"],
+                [
+                    "source"          => "create_booking",
+                    "staff_member_id" => $staff_member_id,
+                    "booking_data"    => $booking_data,
+                    "end_time"        => ( $is_start_end ? $range_end : null ),
+                ]
+            );
             if ( !$time_slot_valid ) {
                 $skipped_count++;
                 continue;
@@ -5563,6 +5865,10 @@ class WBK_Request_Manager {
             }
             // Create booking
             $booking_factory = new WBK_Booking_Factory();
+            $booking_data = apply_filters( "wbk_before_booking_added", $booking_data );
+            /**
+             * @deprecated Use wbk_before_booking_added instead.
+             */
             $booking_data = apply_filters( "before_booking_added", $booking_data );
             $status = $booking_factory->build_from_array( $booking_data );
             if ( $status[0] ) {
@@ -5944,6 +6250,10 @@ class WBK_Request_Manager {
             $booking_data["booking_extra"] = $this->encode_booking_extra_field_from_ordered_lines( $extras_resolve_units["lines"] );
         }
         $booking_factory = new WBK_Booking_Factory();
+        $booking_data = apply_filters( "wbk_before_booking_added", $booking_data );
+        /**
+         * @deprecated Use wbk_before_booking_added instead.
+         */
         $booking_data = apply_filters( "before_booking_added", $booking_data );
         $status = $booking_factory->build_from_array( $booking_data );
         if ( $status[0] ) {
@@ -6413,11 +6723,13 @@ class WBK_Request_Manager {
                 $booking_data[$booking_id]["service"] = ( $unit->is_loaded() ? (string) $unit->get( "name" ) : __( "Booking", "webba-booking-lite" ) );
                 $booking_data[$booking_id]["service_id"] = 0;
                 $booking_data[$booking_id]["unit_id"] = $unit_id;
+                $booking_data[$booking_id]["hide_price"] = false;
             } else {
                 $service = new WBK_Service($booking->get_service());
                 $booking_data[$booking_id]["duration"] = $service->get_duration();
                 $booking_data[$booking_id]["service"] = $service->get_name();
                 $booking_data[$booking_id]["service_id"] = $service->get_id();
+                $booking_data[$booking_id]["hide_price"] = ( $service->is_loaded() ? $service->get_hide_price() : false );
             }
             $booking_data[$booking_id]["time"] = (int) $booking->get_start();
             $booking_data[$booking_id]["quantity"] = $booking->get_quantity();
@@ -6489,6 +6801,12 @@ class WBK_Request_Manager {
                     $bf->destroy( $booking_id, "administrator", false );
                     $cancelled_count++;
                 }
+                do_action(
+                    "wbk_after_bookings_batch_cancelled",
+                    $booking_ids,
+                    $cancelled_count,
+                    "administrator"
+                );
                 if ( $cancelled_count > 0 ) {
                     return new WP_REST_Response([
                         "status"  => "success",
@@ -6527,6 +6845,14 @@ class WBK_Request_Manager {
                             }
                         }
                     }
+                    if ( !apply_filters(
+                        "wbk_dashboard_can_cancel",
+                        true,
+                        $booking_id,
+                        $request
+                    ) ) {
+                        continue;
+                    }
                     $valid_items++;
                     $booking_ids[] = $booking_id;
                 }
@@ -6542,6 +6868,12 @@ class WBK_Request_Manager {
                     $bf->destroy( $booking_id, "customer", false );
                     $cancelled_count++;
                 }
+                do_action(
+                    "wbk_after_bookings_batch_cancelled",
+                    $booking_ids,
+                    $cancelled_count,
+                    "customer"
+                );
                 if ( $cancelled_count > 0 ) {
                     return new WP_REST_Response([
                         "status"  => "success",
@@ -6556,6 +6888,7 @@ class WBK_Request_Manager {
             case "admin_approve":
                 $bf = new WBK_Booking_Factory();
                 $approved_count = $bf->set_as_approved( $booking_ids );
+                do_action( "wbk_after_bookings_batch_approved", $booking_ids, $approved_count );
                 if ( $approved_count > 0 ) {
                     return new WP_REST_Response([
                         "status"  => "success",
@@ -7125,6 +7458,15 @@ class WBK_Request_Manager {
                 "message" => __( "Invalid section", "webba-booking-lite" ),
             ], 400);
         }
+        $filtered_options = apply_filters(
+            "wbk_options_values_before_save",
+            $options,
+            $options["section"],
+            "rest"
+        );
+        if ( is_array( $filtered_options ) && isset( $filtered_options["section"] ) ) {
+            $options = $filtered_options;
+        }
         $settings_fields = $wp_settings_fields["wbk-options"][$options["section"]];
         $zapier_available = class_exists( "WBK_Feature_Gate" ) && WBK_Feature_Gate::have_required_plan( "premium" );
         foreach ( $settings_fields as $field ) {
@@ -7309,6 +7651,7 @@ class WBK_Request_Manager {
                     "radio_type"            => ( isset( $field_args["radio_type"] ) ? $field_args["radio_type"] : "" ),
                     "column_count"          => ( isset( $field_args["column_count"] ) ? intval( $field_args["column_count"] ) : null ),
                     "max_length"            => ( isset( $field_args["max_length"] ) ? intval( $field_args["max_length"] ) : null ),
+                    'clearable'             => ( isset( $field_args["clearable"] ) ? $field_args["clearable"] : false ),
                 ];
                 // Add extra field-specific data
                 if ( isset( $field_args["extra"] ) ) {
@@ -7329,6 +7672,7 @@ class WBK_Request_Manager {
             }
             $options_data[$section_id] = $section_data;
         }
+        $options_data = apply_filters( "wbk_options_rest_data", $options_data, $request );
         $response = new \WP_REST_Response([
             "status" => "success",
             "data"   => $options_data,
@@ -9321,7 +9665,7 @@ class WBK_Request_Manager {
         try {
             WBK_Translation_Processor::switch_to_locale_from_get_param();
             date_default_timezone_set( get_option( "wbk_timezone", "UTC" ) );
-            $allowed_providers = ['google'];
+            $allowed_providers = ["google"];
             $service_ids = $this->normalize_connected_calendar_service_ids( $request->get_param( "service_ids" ) );
             if ( empty( $service_ids ) ) {
                 return new WP_REST_Response([
@@ -9723,6 +10067,13 @@ class WBK_Request_Manager {
             }
             $filtered = $timeslots;
         }
+        $filtered = apply_filters(
+            "wbk_backend_time_slots",
+            $filtered,
+            $day,
+            $services,
+            $request
+        );
         return new \WP_REST_Response([
             "status"    => "success",
             "timeslots" => $filtered,

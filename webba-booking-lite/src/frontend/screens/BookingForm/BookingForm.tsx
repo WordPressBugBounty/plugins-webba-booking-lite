@@ -22,6 +22,9 @@ import { stripeMethods } from './PaymentHandler/payments/Stripe/StripeMethods'
 import { WaterfallForm } from './WaterfallForm/WaterfallForm'
 import { Webba5Form } from './Webba5Form/Webba5Form'
 import { useBookingSummaryTotal } from '../../hooks/useBookingSummaryTotal'
+import { PackagePurchaseForm } from '../Packages/PackagePurchaseForm'
+import { Button } from '../../components/Button/Button'
+import { __ } from '@wordpress/i18n'
 
 const FORM_TYPE_WATERFALL = 'waterfall'
 const FORM_TYPE_WEBBA5 = 'webba5'
@@ -47,8 +50,14 @@ export const BookingForm = ({ formType: formTypeProp }: BookingFormProps) => {
         stepInto,
         nextStepError,
     } = useScenario(bookingScenarios)
-    const { fields, setFields, preset, setPopupPortalElement } =
-        useBookingContext()
+    const {
+        fields,
+        setFields,
+        preset,
+        setPopupPortalElement,
+        packagePurchaseServiceId,
+        closePackagePurchase,
+    } = useBookingContext()
     const formType =
         formTypeProp || preset?.appearance_options?.form_type || 'classic'
     const handlePopupPortalRef = useCallback(
@@ -158,6 +167,23 @@ export const BookingForm = ({ formType: formTypeProp }: BookingFormProps) => {
                 )}
             >
                 <Loading size="large" />
+            </div>
+        )
+    }
+
+    if (packagePurchaseServiceId != null) {
+        return (
+            <div className="wbk_booking_form__package-purchase">
+                <div className="wbk_booking_form__package-purchase-back">
+                    <Button
+                        type="generic"
+                        onClick={closePackagePurchase}
+                        immediate
+                    >
+                        {__('Back to booking', 'webba-booking-lite')}
+                    </Button>
+                </div>
+                <PackagePurchaseForm serviceId={packagePurchaseServiceId} />
             </div>
         )
     }

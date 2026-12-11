@@ -30,6 +30,8 @@ export interface IWebba5BookableItem {
     limited_timeslot?: boolean
     min_slots?: number
     max_slots?: number
+    time_selection?: 'timeslots' | 'start_end'
+    step?: number
     onUpdate: (props: Record<string, unknown>) => void
 }
 
@@ -40,6 +42,7 @@ export interface IWebba5ServiceCardProps {
     description?: string
     selected: boolean
     onSelect: () => void
+    footer?: ReactNode
     children?: ReactNode
 }
 

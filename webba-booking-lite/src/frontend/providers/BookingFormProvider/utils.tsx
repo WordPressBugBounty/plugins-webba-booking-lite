@@ -146,16 +146,22 @@ const mapServicePlacesToFormSlots = (
     const hasStaffValue = staffId != null && staffId !== ''
     const includeStaff = serviceHasStaffMembers(staffMembers, id) && hasStaffValue
 
-    return places.map(({ timeslot, date, day, staff_member_id }) => {
+    return places.map(({ timeslot, date, day, staff_member_id, end_time }) => {
         const placeStaffId =
             staff_member_id != null && staff_member_id !== ''
                 ? staff_member_id
                 : staffId
+        const durationMinutes =
+            end_time != null && Number(end_time) > Number(timeslot)
+                ? Math.round((Number(end_time) - Number(timeslot)) / 60)
+                : undefined
         return {
             date,
             time: timeslot,
             day: day,
             quantity,
+            ...(end_time != null ? { end_time } : {}),
+            ...(durationMinutes != null ? { duration: durationMinutes } : {}),
             ...(locationId != null ? { location_id: locationId } : {}),
             ...(includeStaff && placeStaffId != null
                 ? { staff_member_id: placeStaffId }

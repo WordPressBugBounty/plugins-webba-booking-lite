@@ -261,6 +261,38 @@ class WBK_Backend
                 );
             }
 
+            /**
+             * Filters additional submenu pages registered under the Webba Booking menu.
+             * Each page: ['page_title', 'menu_title', 'capability', 'menu_slug', 'callback' (optional)].
+             *
+             * @param array $pages    Extra submenu pages (empty by default).
+             * @param bool  $is_admin Whether the current user can manage options.
+             */
+            $extra_submenu_pages = apply_filters("wbk_admin_submenu_pages", [], $is_admin);
+            if (is_array($extra_submenu_pages)) {
+                foreach ($extra_submenu_pages as $extra_page) {
+                    if (
+                        !is_array($extra_page) ||
+                        empty($extra_page["menu_slug"]) ||
+                        empty($extra_page["menu_title"])
+                    ) {
+                        continue;
+                    }
+                    add_submenu_page(
+                        "wbk-main",
+                        isset($extra_page["page_title"])
+                            ? $extra_page["page_title"]
+                            : $extra_page["menu_title"],
+                        $extra_page["menu_title"],
+                        isset($extra_page["capability"]) ? $extra_page["capability"] : "manage_options",
+                        $extra_page["menu_slug"],
+                        isset($extra_page["callback"])
+                            ? $extra_page["callback"]
+                            : ["WBK_Renderer", "render_backend_page"],
+                    );
+                }
+            }
+
             $hook = add_submenu_page(
                 "wbk-main",
                 __("Settings", "webba-booking-lite"),

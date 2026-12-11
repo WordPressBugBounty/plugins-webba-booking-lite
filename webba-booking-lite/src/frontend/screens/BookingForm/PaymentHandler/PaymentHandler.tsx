@@ -11,6 +11,14 @@ import { useBookingContext } from '../../../providers/BookingFormProvider/Bookin
 import { useWording } from '../../../hooks/useWording'
 import { fromUnixTime } from 'date-fns'
 import { toZonedTime } from 'date-fns-tz'
+import { isHidePriceEnabled } from '../../../lib/hidePrice/areAllSelectedPricesHidden'
+import {
+    hidePriceSourcesFromBookingData,
+    isPaymentBookingItem,
+    resolvePaymentItemHidePrice,
+    shouldShowCostBreakdown,
+    visibleCostBreakdownItems,
+} from '../../../lib/costBreakdown/paidCostItems'
 export const PaymentHandler: React.FC<{
     bookingData: any
     paymentMethods?: any[]
@@ -74,23 +82,35 @@ export const PaymentHandler: React.FC<{
         price: number
         priceFromAmountData: number
         priceFallback: number
+        hidePrice?: boolean | string | number | null
+        isBooking?: boolean
     }[] = []
     let totalAmount = 0
     let tax = 0
+    const hidePriceSources = [
+        services.filter((service: { selected?: boolean }) => service.selected),
+        Array.isArray(preset?.services) ? preset.services : [],
+        hidePriceSourcesFromBookingData(bookingData?.booking_data),
+    ]
     if (paymentDetails && paymentDetails.item_names && paymentDetails.prices) {
         // Use paymentDetails if present (legacy/confirmed bookings)
         const names: string[] = paymentDetails.item_names || []
         const prices: (string | number)[] = paymentDetails.prices || []
-        const quantities: (string | number)[] = paymentDetails.quantities || []
+        const paymentItems = paymentDetails.items || []
         costItems = names.map((name: string, idx: number) => {
             const price = Number(prices[idx] || 0)
-            const quantity = Number(quantities[idx] || 1)
-            const totalPrice = price 
+            const totalPrice = price
+            const paymentItem = paymentItems[idx]
             return {
                 name,
                 price: totalPrice,
                 priceFromAmountData: totalPrice,
                 priceFallback: totalPrice,
+                hidePrice: resolvePaymentItemHidePrice(
+                    paymentItem,
+                    hidePriceSources
+                ),
+                isBooking: isPaymentBookingItem(paymentItem),
             }
         })
         totalAmount = paymentDetails.to_pay_total || 0
@@ -115,11 +135,20 @@ export const PaymentHandler: React.FC<{
                 ? service.places.length
                 : 1
             const fallbackPrice = servicePrice * quantity * numPlaces
+            const hidePrice =
+                isHidePriceEnabled(service.hide_price) ||
+                matchedAmountItems.some((item: { hide_price?: unknown }) =>
+                    isHidePriceEnabled(
+                        item?.hide_price as boolean | string | number | null
+                    )
+                )
             return {
                 name: service.label,
                 price: amountDataPrice > 0 ? amountDataPrice : fallbackPrice,
                 priceFromAmountData: amountDataPrice,
                 priceFallback: fallbackPrice,
+                hidePrice,
+                isBooking: true,
             }
         })
         totalAmount =
@@ -128,6 +157,9 @@ export const PaymentHandler: React.FC<{
                 : costItems.reduce((sum, item) => sum + item.priceFallback, 0)
         tax = amountData.tax_to_pay || 0
     }
+
+    const showCostBreakdown = shouldShowCostBreakdown(costItems, totalAmount)
+    const visibleCostItems = visibleCostBreakdownItems(costItems)
 
     // Handle payment
     const handlePay = async () => {
@@ -269,13 +301,14 @@ export const PaymentHandler: React.FC<{
                         )}
                     </div>
                     {/* Cost Breakdown */}
+                    {showCostBreakdown && (
                     <div className={'wbk_thank_you__panel-wrapper'}>
                         <h4>
                             {wording?.cost_breakdown ||
                                 __('Cost Breakdown', 'webba-booking-lite')}
                         </h4>
                         <div className={'wbk_thank_you__cart-items'}>
-                            {costItems.map((item, idx) => (
+                            {visibleCostItems.map((item, idx) => (
                                 <div
                                     className={
                                         'wbk_thank_you__cart-items__item'
@@ -352,6 +385,7 @@ export const PaymentHandler: React.FC<{
                             )}
                         </div>
                     </div>
+                    )}
                     {/* Render form if PayPal or Woocommerce */}
                     {!paymentSuccess && (
                         <div

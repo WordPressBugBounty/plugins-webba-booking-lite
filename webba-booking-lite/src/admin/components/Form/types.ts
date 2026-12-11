@@ -42,6 +42,7 @@ export interface FormFieldMisc {
     max?: number
     sub_type?: string
     requires_show_booked_slots?: boolean
+    interpolate_duration?: boolean
     options?:
         | Record<string, string>
         | Record<string, { title: string; description?: string }>
@@ -71,6 +72,7 @@ export interface FormFieldMisc {
     max_length?: number
     source_filter?: [string, string, string][]
     at_least_one_checked_rule?: IAtLeastOneCheckedRule
+    clearable: boolean
 }
 
 export interface ResolvedFormField {

@@ -31,7 +31,7 @@ class WBK_Extra extends WBK_Model_Object
         if (!isset($this->fields['price'])) {
             return null;
         }
-        return $this->fields['price'];
+        return apply_filters('wbk_extra_price', $this->fields['price'], $this);
     }
 
     /**

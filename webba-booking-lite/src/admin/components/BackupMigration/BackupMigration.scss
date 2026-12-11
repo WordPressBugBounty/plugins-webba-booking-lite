@@ -1,0 +1,298 @@
+.wbk_backupMigration {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    color: colors.$off-black;
+    font-family: typography.$font-primary;
+}
+
+.wbk_backupMigration__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 16px 20px;
+    border-bottom: 1px solid colors.$input-border;
+    flex-shrink: 0;
+}
+
+.wbk_backupMigration__title {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 500;
+    line-height: 30px;
+}
+
+.wbk_backupMigration__close {
+    all: unset;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+
+    img {
+        width: 14px;
+        height: 14px;
+    }
+}
+
+.wbk_backupMigration__content {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.wbk_backupMigration__description {
+    margin: 0;
+    color: colors.$text-grey;
+    font-size: 14px;
+    line-height: 20px;
+}
+
+.wbk_backupMigration__panel {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 16px;
+    border: 1px solid colors.$input-border;
+    border-radius: 12px;
+    background-color: colors.$background-offwhite;
+}
+
+.wbk_backupMigration__panelTitle {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 500;
+    line-height: 22px;
+}
+
+.wbk_backupMigration__scheduleRow {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: flex-end;
+}
+
+.wbk_backupMigration__toggleRow {
+    display: flex;
+    align-items: center;
+}
+
+.wbk_backupMigration__createForm {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 16px;
+    border: 1px solid colors.$input-border;
+    border-radius: 12px;
+    background-color: colors.$background-offwhite;
+}
+
+.wbk_backupMigration__formActions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.wbk_backupMigration__input {
+    height: 40px;
+    border: 1px solid colors.$input-border;
+    border-radius: 8px;
+    background-color: colors.$background-white;
+    color: colors.$off-black;
+    padding: 0 12px;
+    font-family: typography.$font-primary;
+    font-size: 14px;
+}
+
+.wbk_backupMigration__dropzone {
+    border: 1px dashed colors.$input-border;
+    border-radius: 12px;
+    padding: 28px 16px;
+    text-align: center;
+    cursor: pointer;
+    background-color: colors.$background-offwhite;
+
+    &--active {
+        border-color: colors.$primary;
+        background-color: colors.$primary-soft;
+    }
+}
+
+.wbk_backupMigration__dropTitle {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 500;
+    line-height: 22px;
+}
+
+.wbk_backupMigration__pagination {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.wbk_backupMigration__pageStatus {
+    min-width: 48px;
+    text-align: center;
+    font-size: 13px;
+    line-height: 18px;
+    color: colors.$text-grey;
+}
+
+.wbk_backupMigration__field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 220px;
+    flex: 1;
+}
+
+.wbk_backupMigration__label {
+    font-size: 13px;
+    line-height: 18px;
+    color: colors.$text-grey;
+}
+
+.wbk_backupMigration__select {
+    height: 40px;
+    border: 1px solid colors.$input-border;
+    border-radius: 8px;
+    background-color: colors.$background-white;
+    color: colors.$off-black;
+    padding: 0 12px;
+    font-family: typography.$font-primary;
+    font-size: 14px;
+}
+
+.wbk_backupMigration__hint {
+    margin: 0;
+    font-size: 13px;
+    line-height: 18px;
+    color: colors.$text-grey;
+}
+
+.wbk_backupMigration__actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.wbk_backupMigration__fileInput {
+    display: none;
+}
+
+.wbk_backupMigration__toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: flex-end;
+
+    .wbk_backupMigration__select {
+        height: 42px;
+    }
+}
+
+.wbk_backupMigration__search {
+    flex: 1;
+    min-width: 220px;
+
+    .wbk_searchField__inputContainer,
+    .wbk_searchField__input {
+        width: 100%;
+    }
+}
+
+.wbk_backupMigration__sort {
+    min-width: 160px;
+    flex: 0 1 180px;
+}
+
+.wbk_backupMigration__list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.wbk_backupMigration__empty,
+.wbk_backupMigration__status {
+    margin: 0;
+    padding: 24px 8px;
+    text-align: center;
+    color: colors.$text-grey;
+    font-size: 14px;
+    line-height: 20px;
+}
+
+.wbk_backupMigration__item {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 16px;
+    border: 1px solid colors.$input-border;
+    border-radius: 12px;
+    background-color: colors.$background-white;
+}
+
+.wbk_backupMigration__meta {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 220px;
+}
+
+.wbk_backupMigration__file {
+    margin: 0;
+    font-size: 14px;
+    line-height: 20px;
+    word-break: break-all;
+}
+
+.wbk_backupMigration__details {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0;
+    color: colors.$text-grey;
+    font-size: 13px;
+    line-height: 18px;
+}
+
+.wbk_backupMigration__itemActions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.wbk_backupMigration__textButton {
+    border: 1px solid colors.$input-border;
+    background: colors.$background-white;
+    color: colors.$off-black;
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-family: typography.$font-primary;
+    font-size: 13px;
+    line-height: 18px;
+    cursor: pointer;
+
+    &:disabled {
+        opacity: 0.5;
+        cursor: default;
+    }
+}
+
+.wbk_backupMigration__textButton--danger {
+    color: colors.$red;
+}

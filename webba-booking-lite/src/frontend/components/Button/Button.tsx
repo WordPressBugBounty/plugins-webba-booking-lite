@@ -22,6 +22,7 @@ export const Button = ({
     iconLocation = 'left',
     onClick,
     showLoading,
+    immediate = false,
     disabled,
     classes,
     styles: customStyles = {},
@@ -90,9 +91,18 @@ export const Button = ({
                 e.preventDefault()
                 return
             }
-            onClick && startAction(onClick)
+            if (!onClick) {
+                return
+            }
+            // Deferred transitions can stall when the click unmounts a Suspense
+            // boundary (Stripe / Square). Run those navigations immediately.
+            if (immediate) {
+                onClick()
+                return
+            }
+            startAction(onClick)
         },
-        [onClick, disabled, showLoading, isLoading]
+        [onClick, disabled, showLoading, isLoading, immediate]
     )
 
     // WordPress-safe icon component using inline SVG data URI

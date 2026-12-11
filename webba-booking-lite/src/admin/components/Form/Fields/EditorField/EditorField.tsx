@@ -123,6 +123,11 @@ const placeHolders: Record<"name" | "text" | "content", string | ((editor: any) 
     content: "#service_fees",
   },
   {
+    name: "wbk_payment_method",
+    text: __("Payment method", "webba-booking-lite"),
+    content: "#payment_method",
+  },
+  {
     name: "wbk_payment_link",
     text: __("Payment link", "webba-booking-lite"),
     content: "#payment_link",

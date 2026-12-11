@@ -37,11 +37,34 @@ class WBK_Price_Processor
         $to_pay = 0;
         if ($service->is_deposit_enabled()) {
             $deposit_amount = $service->get_deposit_amount();
+            /**
+             * Filters the resolved deposit amount for a single booking.
+             *
+             * @param float|null  $deposit_amount Deposit amount.
+             * @param WBK_Service $service        Service object.
+             * @param WBK_Booking $booking        Booking object.
+             * @param array       $bookings       All bookings in the order.
+             */
+            $deposit_amount = apply_filters(
+                'wbk_deposit_amount',
+                $deposit_amount,
+                $service,
+                $booking,
+                $bookings
+            );
             if (!is_null($deposit_amount) && $deposit_amount > 0) {
                 $to_pay = $deposit_amount;
             }
         }
         $default_price = $service->get_price();
+        if ($service->is_start_end_time_selection()) {
+            $service_duration = (float) $service->get_duration();
+            $booking_duration = (float) $booking->get('duration');
+            if ($service_duration > 0 && $booking_duration > 0) {
+                $default_price =
+                    (float) $default_price * ($booking_duration / $service_duration);
+            }
+        }
         $price_details[] = [
             'type' => 'service_price',
             'amount' => $default_price,
@@ -238,6 +261,21 @@ class WBK_Price_Processor
                         }
                         break;
                 }
+                /**
+                 * Filters whether a pricing rule applies to a booking.
+                 *
+                 * @param bool                $apply_rule Whether the rule applies.
+                 * @param WBK_Pricing_Rule    $rule       Pricing rule.
+                 * @param WBK_Booking         $booking    Booking object.
+                 * @param array               $bookings   All bookings in the order.
+                 */
+                $apply_rule = (bool) apply_filters(
+                    'wbk_pricing_rule_should_apply',
+                    $apply_rule,
+                    $rule,
+                    $booking,
+                    $bookings
+                );
                 if ($apply_rule) {
                     if (
                         $rule->get_fixed_percent() == 'fixed' ||
@@ -255,6 +293,23 @@ class WBK_Price_Processor
                     if ($rule->get_is_for_entire_order()) {
                         $amount = $amount / count($bookings);
                     }
+                    /**
+                     * Filters the amount of an applied pricing rule (unsigned).
+                     *
+                     * @param float            $amount        Rule amount.
+                     * @param WBK_Pricing_Rule $rule          Pricing rule.
+                     * @param WBK_Booking      $booking       Booking object.
+                     * @param array            $bookings      All bookings in the order.
+                     * @param float            $default_price Price before this rule.
+                     */
+                    $amount = apply_filters(
+                        'wbk_pricing_rule_amount',
+                        $amount,
+                        $rule,
+                        $booking,
+                        $bookings,
+                        $default_price
+                    );
                     switch ($rule->get_action()) {
                         case 'increase':
                             $default_price += $amount;
@@ -282,6 +337,15 @@ class WBK_Price_Processor
             date_default_timezone_set('UTC');
         }
         $default_price = apply_filters(
+            'wbk_after_pricing_rule_applied',
+            $default_price,
+            $booking,
+            $bookings
+        );
+        /**
+         * @deprecated Use wbk_after_pricing_rule_applied instead.
+         */
+        $default_price = apply_filters(
             'webba_after_pricing_rule_applied',
             $default_price,
             $booking,
@@ -290,11 +354,25 @@ class WBK_Price_Processor
         if ($to_pay == 0) {
             $to_pay = $default_price;
         }
-        return [
+        $result = [
             'price' => $default_price,
             'price_details' => $price_details,
             'to_pay' => $to_pay,
         ];
+
+        /**
+         * Filters the calculated single booking price result.
+         *
+         * @param array       $result   Array with price, price_details and to_pay.
+         * @param WBK_Booking $booking  Booking object.
+         * @param array       $bookings All bookings in the order.
+         */
+        return apply_filters(
+            'wbk_single_booking_price',
+            $result,
+            $booking,
+            $bookings
+        );
     }
 
     static function get_multiple_booking_price($booking_ids)
@@ -317,9 +395,16 @@ class WBK_Price_Processor
     {
         if (wbk_is5()) {
             $tax = WBK_Options_Utils::get_tax();
-   
-            return $tax;
+
+            /**
+             * Filters the tax rate (percent) used for messages and payments.
+             *
+             * @param mixed  $tax     Tax rate.
+             * @param string $context Where the rate is read.
+             */
+            return apply_filters('wbk_tax_rate', $tax, 'messages');
         }
+        $tax = 0;
         $tax_rule = get_option('wbk_tax_for_messages', 'paypal');
         if ($tax_rule == 'paypal') {
             $tax = get_option('wbk_paypal_tax', 0);
@@ -330,7 +415,7 @@ class WBK_Price_Processor
         if ($tax_rule == 'none') {
             $tax = 0;
         }
-        return $tax;
+        return apply_filters('wbk_tax_rate', $tax, 'messages');
     }
 
     static function get_total_amount($sub_total, $tax)
@@ -351,7 +436,19 @@ class WBK_Price_Processor
         } else {
             $tax_amount = 0;
         }
-        return $tax_amount;
+        /**
+         * Filters the calculated tax amount.
+         *
+         * @param float|int $tax_amount Tax amount.
+         * @param float     $sub_total  Amount the tax is calculated for.
+         * @param mixed     $tax        Tax rate (percent).
+         */
+        return apply_filters(
+            'wbk_tax_amount',
+            $tax_amount,
+            $sub_total,
+            $tax
+        );
     }
 
     /**
@@ -410,7 +507,17 @@ class WBK_Price_Processor
         foreach ($service_fees as $fee) {
             $service_fee_total += $fee;
         }
-        return [$service_fee_total, $service_fees, $service_fee_descriptions];
+        /**
+         * Filters service fees.
+         *
+         * @param array $fees        Array: [total, fees by service id, descriptions by service id].
+         * @param mixed $booking_ids Booking IDs (or booking objects) the fees are calculated for.
+         */
+        return apply_filters(
+            'wbk_service_fees',
+            [$service_fee_total, $service_fees, $service_fee_descriptions],
+            $booking_ids
+        );
     }
     static function get_total_tax_fees($bookings)
     {
@@ -544,7 +651,9 @@ class WBK_Price_Processor
         $coupon_result = null;
 
         // Determine tax rate to use
-        $tax_rate = $tax > 0 ? $tax : self::get_tax_for_messages();
+        $tax_rate = $tax > 0
+            ? apply_filters('wbk_tax_rate', $tax, 'payment_items', $booking_ids)
+            : self::get_tax_for_messages();
 
         // Check if coupon is fixed amount
         if ($coupon != false && !is_null($coupon) && is_array($coupon)) {
@@ -607,6 +716,25 @@ class WBK_Price_Processor
             } else {
                 $to_pay = $item_net + $item_tax;
             }
+            /**
+             * Filters the amount to pay for a single payment item.
+             *
+             * @param float       $to_pay     Amount to pay for the item.
+             * @param WBK_Booking $booking    Booking object.
+             * @param array       $price      Result of calculate_single_booking_price.
+             * @param float       $item_net   Item net amount after discount.
+             * @param float       $item_tax   Item tax amount.
+             * @param bool        $is_deposit Whether the item is paid as a deposit.
+             */
+            $to_pay = apply_filters(
+                'wbk_item_to_pay',
+                $to_pay,
+                $booking,
+                $price,
+                $item_net,
+                $item_tax,
+                $is_deposit
+            );
             $to_pay_total += $to_pay;
             if ($get_item_names) {
                 $item_names[] = WBK_Placeholder_Processor::process_placeholders(
@@ -632,6 +760,14 @@ class WBK_Price_Processor
             $item_staffs[] = $booking->get_staff_member();
         }
 
+        $subtotal = apply_filters(
+            'wbk_after_subtotal_calculated',
+            $subtotal,
+            $booking_ids
+        );
+        /**
+         * @deprecated Use wbk_after_subtotal_calculated instead.
+         */
         $subtotal = apply_filters(
             'webba_after_subtotal_calculated',
             $subtotal,
@@ -737,7 +873,20 @@ class WBK_Price_Processor
 
         // Build items summary array
         $items = [];
+        $hide_price_by_service = [];
         for ($i = 0; $i < count($item_names); $i++) {
+            $hide_price = false;
+            $service_id = $services[$i] ?? null;
+            if (is_numeric($service_id) && intval($service_id) > 0) {
+                $service_id = intval($service_id);
+                if (!array_key_exists($service_id, $hide_price_by_service)) {
+                    $priced_service = new WBK_Service($service_id);
+                    $hide_price_by_service[$service_id] = $priced_service->is_loaded()
+                        ? $priced_service->get_hide_price()
+                        : false;
+                }
+                $hide_price = $hide_price_by_service[$service_id];
+            }
             $items[] = [
                 'id' => $services[$i],
                 'price' => $item_nets[$i],
@@ -746,6 +895,7 @@ class WBK_Price_Processor
                 'have_deposit' => $deposit_items[$i],
                 'service_fee' => $item_service_fees[$i],
                 'staff_member' => $item_staffs[$i] ?? null,
+                'hide_price' => $hide_price,
             ];
         }
 
@@ -803,7 +953,23 @@ class WBK_Price_Processor
             'woo_total' => self::format_price_number($woo_total),
         ];
 
-        return $data;
+        /**
+         * Filters the payment items data for service bookings.
+         *
+         * @param array      $data            Payment data.
+         * @param array      $booking_ids     Booking IDs (or booking objects).
+         * @param float      $tax             Tax rate passed to the method.
+         * @param mixed      $coupon          Coupon / gift card result.
+         * @param bool       $pay_full_amount Whether the full amount is paid.
+         */
+        return apply_filters(
+            'wbk_payment_items',
+            $data,
+            $booking_ids,
+            $tax,
+            $coupon,
+            $pay_full_amount
+        );
     }
 
     /**
@@ -915,6 +1081,7 @@ class WBK_Price_Processor
                 "have_deposit" => false,
                 "service_fee" => 0,
                 "staff_member" => null,
+                "hide_price" => false,
             ];
         }
 
@@ -941,7 +1108,7 @@ class WBK_Price_Processor
             ? $to_pay_total / (1 + $effective_tax_rate / 100)
             : $to_pay_total;
 
-        return [
+        $data = [
             "item_names" => $item_names,
             "prices" => $prices,
             "tax_to_pay" => self::format_price_number($tax_total),
@@ -961,6 +1128,22 @@ class WBK_Price_Processor
             "unit_breakdowns" => $unit_breakdowns,
             "unit_ids" => array_values(array_unique($unit_ids)),
         ];
+
+        /**
+         * Filters the payment items data for unit bookings.
+         *
+         * @param array      $data            Payment data.
+         * @param array      $unit_bookings   Unit booking rows.
+         * @param array|null $coupon          Coupon / gift card result.
+         * @param bool       $pay_full_amount Whether the full amount is paid.
+         */
+        return apply_filters(
+            'wbk_unit_payment_items',
+            $data,
+            $unit_bookings,
+            $coupon,
+            $pay_full_amount
+        );
     }
 
     /**
@@ -1195,6 +1378,7 @@ class WBK_Price_Processor
                 'have_deposit' => false,
                 'service_fee' => 0,
                 'staff_member' => null,
+                'hide_price' => false,
             ];
         }
 
@@ -1224,7 +1408,7 @@ class WBK_Price_Processor
             ? $to_pay_total / (1 + self::get_tax_for_messages() / 100)
             : $to_pay_total;
 
-        return [
+        $data = [
             'item_names' => $item_names,
             'prices' => $prices,
             'tax_to_pay' => self::format_price_number($tax_total),
@@ -1244,6 +1428,14 @@ class WBK_Price_Processor
             'unit_breakdowns' => $unit_breakdowns,
             'unit_ids' => array_values(array_unique($unit_ids)),
         ];
+
+        return apply_filters(
+            'wbk_unit_payment_items',
+            $data,
+            $unit_bookings,
+            $coupon_result,
+            false
+        );
     }
 
     /**
@@ -1349,7 +1541,12 @@ class WBK_Price_Processor
                 $lists[] = self::get_allowed_extra_ids_for_service($sid);
             }
         }
-        return self::union_allowed_extra_id_lists($lists);
+        return apply_filters(
+            'wbk_allowed_extra_ids',
+            self::union_allowed_extra_id_lists($lists),
+            'services',
+            $service_ids
+        );
     }
 
     /**
@@ -1375,7 +1572,12 @@ class WBK_Price_Processor
         foreach ($unit_ids as $uid) {
             $lists[] = self::get_allowed_extra_ids_for_unit($uid);
         }
-        return self::union_allowed_extra_id_lists($lists);
+        return apply_filters(
+            'wbk_allowed_extra_ids',
+            self::union_allowed_extra_id_lists($lists),
+            'units',
+            $unit_ids
+        );
     }
 
     /**
@@ -1440,6 +1642,21 @@ class WBK_Price_Processor
                 return ['lines' => [], 'error' => __('Invalid extra price', 'webba-booking-lite')];
             }
             $unit_price = (float) $unit_price;
+            /**
+             * Filters the unit price of an ordered extra.
+             *
+             * @param float     $unit_price Unit price.
+             * @param int       $extra_id   Extra ID.
+             * @param int       $qty        Ordered quantity.
+             * @param WBK_Extra $extra_obj  Extra object.
+             */
+            $unit_price = (float) apply_filters(
+                'wbk_extra_unit_price',
+                $unit_price,
+                $extra_id,
+                $qty,
+                $extra_obj
+            );
 
             $catalog = WBK_Model::get_extras();
             $base_name = isset($catalog[$extra_id]) ? $catalog[$extra_id] : '';
@@ -1457,7 +1674,21 @@ class WBK_Price_Processor
             ];
         }
 
-        return ['lines' => array_values($lines)];
+        /**
+         * Filters the validated ordered extras lines.
+         *
+         * @param array $lines         Extras lines (id, quantity, name, unit_price, line_net).
+         * @param mixed $ordered_extras Ordered extras map (id => quantity).
+         * @param array $allowed_ids   Extra IDs allowed for the quote.
+         */
+        $lines = apply_filters(
+            'wbk_ordered_extras_lines',
+            array_values($lines),
+            $ordered_extras,
+            $allowed_ids
+        );
+
+        return ['lines' => is_array($lines) ? $lines : []];
     }
 
     /**
@@ -1558,5 +1789,22 @@ class WBK_Price_Processor
         }
         $payment_data['ordered_extras'] = $ordered_payload;
         $payment_data['ordered_extras_subtotal'] = self::format_price_number($extras_subtotal_add);
+
+        /**
+         * Filters the payment data after ordered extras have been applied.
+         *
+         * @param array  $payment_data Payment data including extras.
+         * @param array  $lines        Extras lines.
+         * @param string $tax_mode     Tax mode: services or units.
+         */
+        $filtered_payment_data = apply_filters(
+            'wbk_after_ordered_extras_applied',
+            $payment_data,
+            $lines,
+            $tax_mode
+        );
+        if (is_array($filtered_payment_data)) {
+            $payment_data = $filtered_payment_data;
+        }
     }
 }

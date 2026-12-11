@@ -4,6 +4,8 @@ export interface IPlace {
     date: Date
     day: number
     timeslot: number
+    /** Unix end timestamp for start/end time selection mode. */
+    end_time?: number
     staff_member_id?: string | null
 }
 
@@ -12,6 +14,10 @@ export interface IFormPlace {
     time: number
     quantity: number
     staff_id?: string | null
+    /** Unix end timestamp for start/end time selection mode. */
+    end_time?: number
+    /** Duration in minutes for start/end time selection mode. */
+    duration?: number
     /** Checkout date (yyyy-MM-dd) for unit stay bookings; ignored for time-slot services. */
     unit_range_end?: string
 }
@@ -20,6 +26,8 @@ export interface IServiceProps {
     id: number
     label: string
     duration: string
+    step?: number
+    time_selection?: 'timeslots' | 'start_end'
     locations?: string[]
     payable: boolean
     price: string

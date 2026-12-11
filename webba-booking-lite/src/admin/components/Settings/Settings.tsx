@@ -6,6 +6,7 @@ import {
 } from './utils/utils'
 import { SettingSupportCard } from './SettingSupportCard'
 import { SettingResetAllCard } from './SettingResetAllCard'
+import { BackupMigrationCard } from '../BackupMigration/BackupMigrationCard'
 import { useSelect } from '@wordpress/data'
 import { store } from '../../../store/backend'
 import { Loading } from '../Loading/Loading'
@@ -83,6 +84,7 @@ export const Settings = () => {
             <div className="wbk_settings__wrapper">
                 {sections}
                 <SettingResetAllCard />
+                <BackupMigrationCard />
                 <SettingSupportCard />
             </div>
             <SuccessMessage />

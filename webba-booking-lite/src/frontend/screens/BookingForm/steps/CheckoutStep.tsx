@@ -24,6 +24,7 @@ export const CheckoutStep = () => {
         setFormData,
         preset,
         loading,
+        forcePackageRedemption,
     } = useBookingContext()
     const selectedItemIdsKey = useMemo(
         () =>
@@ -169,11 +170,15 @@ export const CheckoutStep = () => {
             return
         }
         lastPaymentMethodsRef.current = list
-        if (list.length === 1 && list[0]?.id != null) {
+        if (
+            !forcePackageRedemption &&
+            list.length === 1 &&
+            list[0]?.id != null
+        ) {
             setFormData('payment_method', list[0].id)
         }
         setFormObj('paymentMethods', list)
-    }, [paymentMethods])
+    }, [paymentMethods, forcePackageRedemption, setFormData, setFormObj])
     const prevFieldValues = useRef<{ [slug: string]: any }>({})
 
     useEffect(() => {

@@ -23,6 +23,7 @@ import {
 } from 'date-fns'
 import { useBookingContext } from '../../providers/BookingFormProvider/BookingFormProvider'
 import { Timeslots } from '../Timeslots/Timeslots'
+import { StartEndTimePicker } from '../StartEndTimePicker/StartEndTimePicker'
 import { useDispatch, useSelect } from '@wordpress/data'
 import { store_name } from '../../../store/frontend'
 import { getStaffOptionsForService } from '../StaffSelector/utils'
@@ -69,7 +70,9 @@ export const SelectedItem = ({
     recurring_min_count,
     recurring_max_count,
     wait_list_enabled,
+    time_selection,
 }: IServicePropsWithIndex) => {
+    const isStartEndMode = time_selection === 'start_end'
     const wording = useWording()
     const { loading, preset, timezone, timeFormat, userTimezone } =
         useBookingContext()
@@ -733,6 +736,13 @@ export const SelectedItem = ({
         ]
     )
 
+    const handleSetStartEndPlace = useCallback(
+        (place: IPlace | null) => {
+            onUpdate({ places: place ? [place] : [] })
+        },
+        [onUpdate]
+    )
+
     const handleBookRecurring = useCallback(
         (time: number) => {
             if (!actualSelectedDate) return
@@ -982,56 +992,72 @@ export const SelectedItem = ({
                 )}
                 {actualSelectedDate && (
                     <div ref={timeslotsRef}>
-                        <Timeslots
-                            timeslots={
-                                timeslots &&
-                                !(
-                                    preset?.settings?.show_booked_slots ===
-                                        false && currentFreeSlots.length === 0
-                                )
-                                    ? timeslots
-                                    : []
-                            }
-                            selectedSlots={
-                                places
-                                    ?.filter(({ date }) => {
-                                        return (
-                                            date !== null &&
-                                            actualSelectedDate !== null &&
-                                            date.getDate() ===
-                                                actualSelectedDate.getDate() &&
-                                            date.getMonth() ===
-                                                actualSelectedDate.getMonth() &&
-                                            date.getFullYear() ===
-                                                actualSelectedDate.getFullYear()
-                                        )
-                                    })
-                                    .map(({ timeslot }) => timeslot) || []
-                            }
-                            setSlot={handleSetTime}
-                            onPlaceStaffSelect={handleSetPlaceStaff}
-                            max_quantity={Number(max_quantity)}
-                            quantity={quantity}
-                            serviceId={id}
-                            min_slots={min_slots}
-                            max_slots={max_slots}
-                            consecutive_timeslots={consecutive_timeslots}
-                            places={places as IPlace[]}
-                            selectedDate={actualSelectedDate}
-                            group_booking={group_booking}
-                            limited_timeslot={limited_timeslot}
-                            showStaffSelector={showTimeslotStaffSelector}
-                            recurringBookingEnabled={
-                                !!recurring_booking_enabled
-                            }
-                            onBookRecurring={handleBookRecurring}
-                            waitListEnabled={waitListEnabledForService}
-                            subscribedWaitListSlots={subscribedWaitListSlots}
-                            onJoinWaitList={handleJoinWaitList}
-                        />
+                        {isStartEndMode ? (
+                            <StartEndTimePicker
+                                serviceId={id}
+                                selectedDate={actualSelectedDate}
+                                day={getUnixTime(
+                                    fromZonedTime(actualSelectedDate, timezone)
+                                )}
+                                offset={wbkGetTimezoneOffset(userTimezone)}
+                                staffId={staffId}
+                                places={places as IPlace[]}
+                                onChange={handleSetStartEndPlace}
+                            />
+                        ) : (
+                            <Timeslots
+                                timeslots={
+                                    timeslots &&
+                                    !(
+                                        preset?.settings?.show_booked_slots ===
+                                            false &&
+                                        currentFreeSlots.length === 0
+                                    )
+                                        ? timeslots
+                                        : []
+                                }
+                                selectedSlots={
+                                    places
+                                        ?.filter(({ date }) => {
+                                            return (
+                                                date !== null &&
+                                                actualSelectedDate !== null &&
+                                                date.getDate() ===
+                                                    actualSelectedDate.getDate() &&
+                                                date.getMonth() ===
+                                                    actualSelectedDate.getMonth() &&
+                                                date.getFullYear() ===
+                                                    actualSelectedDate.getFullYear()
+                                            )
+                                        })
+                                        .map(({ timeslot }) => timeslot) || []
+                                }
+                                setSlot={handleSetTime}
+                                onPlaceStaffSelect={handleSetPlaceStaff}
+                                max_quantity={Number(max_quantity)}
+                                quantity={quantity}
+                                serviceId={id}
+                                min_slots={min_slots}
+                                max_slots={max_slots}
+                                consecutive_timeslots={consecutive_timeslots}
+                                places={places as IPlace[]}
+                                selectedDate={actualSelectedDate}
+                                group_booking={group_booking}
+                                limited_timeslot={limited_timeslot}
+                                showStaffSelector={showTimeslotStaffSelector}
+                                recurringBookingEnabled={
+                                    !!recurring_booking_enabled
+                                }
+                                onBookRecurring={handleBookRecurring}
+                                waitListEnabled={waitListEnabledForService}
+                                subscribedWaitListSlots={subscribedWaitListSlots}
+                                onJoinWaitList={handleJoinWaitList}
+                            />
+                        )}
                     </div>
                 )}
                 {actualSelectedDate &&
+                    !isStartEndMode &&
                     !isTimeslotsLoading &&
                     (!timeslots ||
                         timeslots.length === 0 ||

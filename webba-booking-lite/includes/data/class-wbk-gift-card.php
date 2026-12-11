@@ -261,7 +261,23 @@ class WBK_Gift_Card extends WBK_Model_Object
         }
         $amount = floatval($row["amount"] ?? 0);
         $used = self::used_amount_from_history($row["history"] ?? "[]");
-        return max(0, $amount - $used);
+        $remaining = max(0, $amount - $used);
+
+        /**
+         * Filters the remaining gift card balance.
+         *
+         * @param float $remaining Remaining balance.
+         * @param array $row       Gift card row.
+         * @param float $amount    Original gift card amount.
+         * @param float $used      Amount already redeemed.
+         */
+        return (float) apply_filters(
+            "wbk_gift_card_balance",
+            $remaining,
+            $row,
+            $amount,
+            $used,
+        );
     }
 
     /**
@@ -274,6 +290,21 @@ class WBK_Gift_Card extends WBK_Model_Object
     {
         $amount = floatval($amount);
         if ($amount <= 0 || !$this->is_loaded()) {
+            return false;
+        }
+
+        /**
+         * Filters the amount about to be redeemed from a gift card.
+         *
+         * The amount is still capped to the remaining balance afterwards.
+         *
+         * @param float         $amount    Amount to redeem.
+         * @param WBK_Gift_Card $gift_card Gift card object.
+         */
+        $amount = floatval(
+            apply_filters("wbk_gift_card_before_redeem", $amount, $this),
+        );
+        if ($amount <= 0) {
             return false;
         }
 
@@ -294,7 +325,20 @@ class WBK_Gift_Card extends WBK_Model_Object
             "amount" => $amount,
         ];
         $this->set("history", wp_json_encode($history));
-        return $this->save();
+        $result = $this->save();
+
+        if ($result) {
+            /**
+             * Fires after an amount has been redeemed from a gift card.
+             *
+             * @param WBK_Gift_Card $gift_card Gift card object.
+             * @param float         $amount    Redeemed amount.
+             * @param int|bool      $result    Result of the save operation.
+             */
+            do_action("wbk_gift_card_redeemed", $this, $amount, $result);
+        }
+
+        return $result;
     }
 
     /**
@@ -312,13 +356,32 @@ class WBK_Gift_Card extends WBK_Model_Object
         for ($i = 0; $i < $max_attempts; $i++) {
             $code = strtoupper(wp_generate_password($length, false, false));
             if (!self::code_exists($code)) {
-                return $code;
+                /**
+                 * Filters a newly generated gift card code.
+                 *
+                 * @param string $code         Generated code.
+                 * @param int    $length       Requested code length.
+                 * @param int    $max_attempts Maximum generation attempts.
+                 */
+                return apply_filters(
+                    "wbk_gift_card_code_generated",
+                    $code,
+                    $length,
+                    $max_attempts,
+                );
             }
         }
 
         // Extremely unlikely fallback: append a unique suffix.
-        return strtoupper(wp_generate_password($length, false, false)) .
+        $code = strtoupper(wp_generate_password($length, false, false)) .
             strtoupper(substr(md5(uniqid((string) mt_rand(), true)), 0, 6));
+
+        return apply_filters(
+            "wbk_gift_card_code_generated",
+            $code,
+            $length,
+            $max_attempts,
+        );
     }
 
     /**
@@ -509,24 +572,63 @@ class WBK_Gift_Card extends WBK_Model_Object
             ];
         }
 
+        $data = [
+            "buyer_name" => $buyer_name,
+            "buyer_email" => $buyer_email,
+            "recipient_name" => $recipient_name,
+            "recipient_email" => $recipient_email,
+            "message" => $message,
+            "design" => $design,
+            "amount" => $amount,
+            "send_on" => $send_on_ts,
+            "expiration_date" => $expiration_ts,
+            "applicable_for_all_services" => $applicable_for_all_services,
+            "services" =>
+                $applicable_for_all_services === "yes"
+                    ? []
+                    : $services,
+        ];
+
+        /**
+         * Filters the sanitized gift card purchase payload.
+         *
+         * @param array $data   Sanitized purchase data.
+         * @param array $params Raw request parameters.
+         */
+        $data = apply_filters("wbk_gift_card_purchase_payload", $data, $params);
+
+        /**
+         * Validates a sanitized gift card purchase.
+         *
+         * Return true to accept the purchase. Return a string, a WP_Error or
+         * false to reject it (a string or WP_Error message is shown to the user).
+         *
+         * @param bool|string|WP_Error $valid  Validation result.
+         * @param array                $data   Sanitized purchase data.
+         * @param array                $params Raw request parameters.
+         */
+        $valid = apply_filters(
+            "wbk_gift_card_validate_purchase",
+            true,
+            $data,
+            $params,
+        );
+        if ($valid !== true) {
+            $message = __("Invalid gift card order data.", "webba-booking-lite");
+            if (is_string($valid) && $valid !== "") {
+                $message = $valid;
+            } elseif (is_wp_error($valid)) {
+                $message = $valid->get_error_message();
+            }
+            return [
+                "success" => false,
+                "message" => $message,
+            ];
+        }
+
         return [
             "success" => true,
-            "data" => [
-                "buyer_name" => $buyer_name,
-                "buyer_email" => $buyer_email,
-                "recipient_name" => $recipient_name,
-                "recipient_email" => $recipient_email,
-                "message" => $message,
-                "design" => $design,
-                "amount" => $amount,
-                "send_on" => $send_on_ts,
-                "expiration_date" => $expiration_ts,
-                "applicable_for_all_services" => $applicable_for_all_services,
-                "services" =>
-                    $applicable_for_all_services === "yes"
-                        ? []
-                        : $services,
-            ],
+            "data" => $data,
         ];
     }
 
@@ -749,6 +851,34 @@ class WBK_Gift_Card extends WBK_Model_Object
             "history" => "[]",
             "sent" => "",
         ];
+
+        /**
+         * Filters gift card fields right before they are saved.
+         *
+         * Returning a non-array value aborts the creation.
+         *
+         * @param array  $fields         Gift card fields to save.
+         * @param array  $data           Sanitized purchase payload.
+         * @param string $payment_method Payment method.
+         * @param string $payment_id     Payment ID.
+         */
+        $fields = apply_filters(
+            "wbk_gift_card_before_create",
+            $fields,
+            $data,
+            $payment_method,
+            $payment_id,
+        );
+        if (!is_array($fields) || empty($fields["code"])) {
+            return [
+                "success" => false,
+                "message" => __(
+                    "Unable to create gift card.",
+                    "webba-booking-lite",
+                ),
+            ];
+        }
+        $code = $fields["code"];
 
         $gift_card = new self($fields);
         $insert_id = $gift_card->save();
@@ -1081,7 +1211,7 @@ class WBK_Gift_Card extends WBK_Model_Object
         $amount = floatval($row["amount"] ?? 0);
         $remaining = self::remaining_amount_from_row($row);
 
-        return [
+        $status = [
             "code" => (string) ($row["code"] ?? ""),
             "amount" => $amount,
             "remaining" => $remaining,
@@ -1090,5 +1220,19 @@ class WBK_Gift_Card extends WBK_Model_Object
             "active" => self::is_active_from_row($row),
             "expiration_label" => $expiration_label,
         ];
+
+        /**
+         * Filters the public gift card status.
+         *
+         * @param array $status     Public status data.
+         * @param array $row        Gift card row.
+         * @param string $card_token Card token.
+         */
+        return apply_filters(
+            "wbk_gift_card_public_status",
+            $status,
+            $row,
+            $card_token,
+        );
     }
 }

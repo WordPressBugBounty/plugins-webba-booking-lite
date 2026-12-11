@@ -41,6 +41,7 @@ export interface ISettingsField {
     radio_type?: string
     column_count?: number
     max_length?: number
+    clearable?: boolean
 }
 
 export interface ISettingsSectionProps {

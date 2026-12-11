@@ -20,6 +20,29 @@ class WBK_Package_Processor
     }
 
     /**
+     * Whether a service can be covered by visit packages.
+     * Start/end time selection services are excluded.
+     *
+     * @param int $service_id
+     * @return bool
+     */
+    public static function service_supports_packages($service_id)
+    {
+        $service_id = absint($service_id);
+        if ($service_id <= 0) {
+            return false;
+        }
+        $service = new WBK_Service($service_id);
+        if (!$service->is_loaded()) {
+            return false;
+        }
+        if ($service->is_start_end_time_selection()) {
+            return false;
+        }
+        return true;
+    }
+
+    /**
      * Credits required for a booking quantity (MVP: 1 per seat).
      *
      * @param int $quantity
@@ -27,7 +50,15 @@ class WBK_Package_Processor
      */
     public static function credits_for_quantity($quantity)
     {
-        return max(1, absint($quantity));
+        $credits = max(1, absint($quantity));
+
+        /**
+         * Filters credits required for a booking quantity.
+         *
+         * @param int $credits  Credits required.
+         * @param int $quantity Booking quantity.
+         */
+        return max(1, absint(apply_filters("wbk_package_credits_for_quantity", $credits, $quantity)));
     }
 
     /**
@@ -42,6 +73,61 @@ class WBK_Package_Processor
      * @return WBK_Customer_Package|WP_Error
      */
     public static function validate_redemption(
+        $package_id,
+        $user_id,
+        $service_id,
+        $booking_time,
+        $quantity = 1,
+        $exclude_booking_id = 0
+    ) {
+        $result = self::validate_redemption_raw(
+            $package_id,
+            $user_id,
+            $service_id,
+            $booking_time,
+            $quantity,
+            $exclude_booking_id,
+        );
+
+        /**
+         * Filters the result of a package redemption validation.
+         *
+         * @param WBK_Customer_Package|WP_Error $result             Package on success, error otherwise.
+         * @param int                           $package_id         Package ID.
+         * @param int                           $user_id            User ID.
+         * @param int                           $service_id         Service ID.
+         * @param int                           $booking_time       Booking start timestamp.
+         * @param int                           $quantity           Booking quantity.
+         * @param int                           $exclude_booking_id Booking ID to exclude.
+         */
+        $filtered = apply_filters(
+            "wbk_package_validate_redemption",
+            $result,
+            $package_id,
+            $user_id,
+            $service_id,
+            $booking_time,
+            $quantity,
+            $exclude_booking_id,
+        );
+
+        return $filtered instanceof WBK_Customer_Package || is_wp_error($filtered)
+            ? $filtered
+            : $result;
+    }
+
+    /**
+     * Validate that a package can cover a booking (unfiltered result).
+     *
+     * @param int $package_id
+     * @param int $user_id
+     * @param int $service_id
+     * @param int $booking_time
+     * @param int $quantity
+     * @param int $exclude_booking_id
+     * @return WBK_Customer_Package|WP_Error
+     */
+    private static function validate_redemption_raw(
         $package_id,
         $user_id,
         $service_id,
@@ -76,6 +162,16 @@ class WBK_Package_Processor
             return new WP_Error(
                 "package_not_redeemable",
                 __("This package cannot be used.", "webba-booking-lite"),
+                ["status" => 400],
+            );
+        }
+        if (!self::service_supports_packages($service_id)) {
+            return new WP_Error(
+                "package_service_ineligible",
+                __(
+                    "Visit packages cannot be used with services that use start and end time selection.",
+                    "webba-booking-lite",
+                ),
                 ["status" => 400],
             );
         }
@@ -199,6 +295,14 @@ class WBK_Package_Processor
             $booking->set("moment_price", "0");
             $booking->save();
         }
+
+        do_action(
+            "wbk_package_applied_to_bookings",
+            $booking_ids,
+            $package,
+            $total_credits,
+            $consume_immediately,
+        );
 
         if ($consume_immediately) {
             return self::consume_for_bookings($booking_ids);
@@ -393,6 +497,26 @@ class WBK_Package_Processor
             }
         }
 
+        /**
+         * Filters whether package credits are restored when a booking is cancelled.
+         *
+         * @param bool                 $should_restore Whether to restore credits.
+         * @param WBK_Customer_Package $package        Customer package.
+         * @param WBK_Booking          $booking        Cancelled booking.
+         * @param string               $by             Who cancelled the booking.
+         * @param bool                 $force_forfeit  Whether forfeiting is forced.
+         * @param bool                 $consumed       Whether credits were consumed for this booking.
+         */
+        $should_restore = (bool) apply_filters(
+            "wbk_package_cancel_should_restore",
+            $should_restore,
+            $package,
+            $booking,
+            $by,
+            $force_forfeit,
+            $consumed,
+        );
+
         if ($should_restore && $consumed) {
             $package->restore_credits($credits, $booking_id, $by, "cancel_restore");
         }
@@ -438,6 +562,35 @@ class WBK_Package_Processor
                     __("You already have the maximum number of active packages.", "webba-booking-lite"),
                 );
             }
+        }
+
+        /**
+         * Filters whether a user can purchase a package product.
+         *
+         * Return true to allow. Return a WP_Error (or false) to block the purchase.
+         *
+         * @param bool|WP_Error       $can_purchase   Whether the purchase is allowed.
+         * @param WBK_Package_Product $product        Package product.
+         * @param int                 $user_id        User ID.
+         * @param string              $payment_method Payment method.
+         * @param string              $payment_ref    Payment reference.
+         */
+        $can_purchase = apply_filters(
+            "wbk_package_can_purchase",
+            true,
+            $product,
+            $user_id,
+            $payment_method,
+            $payment_ref,
+        );
+        if (is_wp_error($can_purchase)) {
+            return $can_purchase;
+        }
+        if (!$can_purchase) {
+            return new WP_Error(
+                "package_purchase_not_allowed",
+                __("This package cannot be purchased.", "webba-booking-lite"),
+            );
         }
 
         return WBK_Customer_Package::create_from_product($product, $user_id, [

@@ -5,9 +5,28 @@ import { wbkFormatPrice } from '../providers/BookingFormProvider/utils'
 import { areAllSelectedPricesHidden } from '../lib/hidePrice/areAllSelectedPricesHidden'
 import { useWording } from './useWording'
 
+export const getFrontendItemsTotal = (
+    items: Array<{ price?: unknown; quantity?: unknown }>
+) =>
+    items.reduce((total, item) => {
+        const numericPrice = Number(item.price)
+        const quantity = Math.max(1, Number(item.quantity) || 1)
+        if (numericPrice > 0 && quantity > 0) {
+            return total + numericPrice * quantity
+        }
+        return total
+    }, 0)
+
 export const useBookingSummaryTotal = () => {
-    const { services, units, bookingMode, priceFormat, amountData, preset } =
-        useBookingContext()
+    const {
+        services,
+        units,
+        bookingMode,
+        priceFormat,
+        amountData,
+        preset,
+        formData,
+    } = useBookingContext()
     const wording = useWording()
 
     const items = useMemo(
@@ -28,7 +47,33 @@ export const useBookingSummaryTotal = () => {
         [items]
     )
 
+    const hasSelectedTimeslot = useMemo(() => {
+        if (bookingMode === 'units') {
+            const placesMap = formData?.places as
+                | Record<string, unknown>
+                | undefined
+            if (!placesMap) {
+                return false
+            }
+            return Object.values(placesMap).some(
+                (places) => Array.isArray(places) && places.length > 0
+            )
+        }
+        return sortedItems.some(
+            (item: { places?: unknown[] }) =>
+                Array.isArray(item.places) && item.places.length > 0
+        )
+    }, [bookingMode, formData?.places, sortedItems])
+
+    const frontendTotal = useMemo(
+        () => getFrontendItemsTotal(sortedItems),
+        [sortedItems]
+    )
+
     const localCalculatedTotal = useMemo(() => {
+        if (!hasSelectedTimeslot) {
+            return frontendTotal
+        }
         let total = 0
         sortedItems.forEach((service: any) => {
             const matchedItems = Array.isArray(amountData?.items)
@@ -48,13 +93,13 @@ export const useBookingSummaryTotal = () => {
             }
         })
         return total
-    }, [amountData, sortedItems])
+    }, [amountData, frontendTotal, hasSelectedTimeslot, sortedItems])
 
     const apiTax = Number(amountData?.tax_to_pay)
     let displayTax = 0
-    if (!isNaN(apiTax) && apiTax > 0) {
+    if (hasSelectedTimeslot && !isNaN(apiTax) && apiTax > 0) {
         displayTax = apiTax
-    } else {
+    } else if (hasSelectedTimeslot) {
         const presetTax = Number(preset?.settings?.tax)
         if (!isNaN(presetTax) && presetTax > 0) {
             displayTax = (localCalculatedTotal * presetTax) / 100
@@ -64,10 +109,11 @@ export const useBookingSummaryTotal = () => {
     const hideAllPrices = areAllSelectedPricesHidden(sortedItems)
 
     const apiTotal = Number(amountData?.to_pay_total)
-    const displayTotal =
-        !isNaN(apiTotal) && apiTotal > 0
-            ? apiTotal
-            : localCalculatedTotal + displayTax
+    const displayTotal = !hasSelectedTimeslot
+        ? frontendTotal
+        : !isNaN(apiTotal) && apiTotal > 0
+          ? apiTotal
+          : localCalculatedTotal + displayTax
 
     let totalFormatted = ''
     if (sortedItems.length > 0 && !hideAllPrices) {
@@ -104,6 +150,7 @@ export const useBookingSummaryTotal = () => {
         depositTotal,
         hasSummaryAmounts,
         hideAllPrices,
+        hasSelectedTimeslot,
         amountData,
         priceFormat,
         wording,

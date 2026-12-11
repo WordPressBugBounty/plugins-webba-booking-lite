@@ -22,7 +22,15 @@ import { Stripe } from '../../PaymentHandler/payments/Stripe/Stripe'
 import { StripeWrapper } from '../../PaymentHandler/payments/Stripe/StripeWrapper'
 import { SquareCard } from '../../PaymentHandler/payments/Square/Square'
 import { chargeSquarePayment } from '../../../../lib/chargeSquarePayment'
+import { redirectToStripeSuccessPage } from '../../../../lib/bookingRedirect'
 import { useBookingContext } from '../../../../providers/BookingFormProvider/BookingFormProvider'
+import {
+    hidePriceSourcesFromBookingData,
+    isPaymentBookingItem,
+    resolvePaymentItemHidePrice,
+    shouldShowCostBreakdown,
+    visibleCostBreakdownItems,
+} from '../../../../lib/costBreakdown/paidCostItems'
 
 export const CustomerPayment = ({
     token,
@@ -136,15 +144,30 @@ export const CustomerPayment = ({
         const names: string[] = paymentDetails?.item_names || []
         const prices: (string | number)[] = paymentDetails?.prices || []
         const quantities: (string | number)[] = paymentDetails?.quantities || []
-        return names.map((name: string, idx: number) => ({
-            name,
-            price: getItemPrice(prices, quantities, idx),
-        }))
-    }, [paymentDetails])
+        const paymentItems = paymentDetails?.items || []
+        const hidePriceSources = [
+            Array.isArray(preset?.services) ? preset.services : [],
+            hidePriceSourcesFromBookingData(bookingDetails?.booking_data),
+        ]
+        return names.map((name: string, idx: number) => {
+            const paymentItem = paymentItems[idx]
+            return {
+                name,
+                price: getItemPrice(prices, quantities, idx),
+                hidePrice: resolvePaymentItemHidePrice(
+                    paymentItem,
+                    hidePriceSources
+                ),
+                isBooking: isPaymentBookingItem(paymentItem),
+            }
+        })
+    }, [bookingDetails?.booking_data, paymentDetails, preset?.services])
     const tax =
         paymentDetails?.tax_to_pay != null
             ? paymentDetails.tax_to_pay
             : paymentDetails?.tax || 0
+    const showCostBreakdown = shouldShowCostBreakdown(costItems, totalAmount)
+    const visibleCostItems = visibleCostBreakdownItems(costItems)
 
     // Handler for pay_on_arrival and bank
     const handlePay = async () => {
@@ -202,6 +225,13 @@ export const CustomerPayment = ({
             )
 
             if (paymentResponse.status === 'success') {
+                if (
+                    redirectToStripeSuccessPage(
+                        preset?.settings?.stripe_redirect_url
+                    )
+                ) {
+                    return true
+                }
                 setLoading(false)
                 setError(null)
                 setShowThankYou(true)
@@ -346,13 +376,14 @@ export const CustomerPayment = ({
                                 )
                         )}
                     </div>
+                    {showCostBreakdown && (
                     <div className={'wbk_thank_you__panel-wrapper'}>
                         <h4>
                             {wording?.cost_breakdown ||
                                 __('Cost Breakdown', 'webba-booking-lite')}
                         </h4>
                         <div className={'wbk_thank_you__cart-items'}>
-                            {costItems.map((item, idx) => (
+                            {visibleCostItems.map((item, idx) => (
                                 <div
                                     className={
                                         'wbk_thank_you__cart-items__item'
@@ -407,6 +438,7 @@ export const CustomerPayment = ({
                             </div>
                         </div>
                     </div>
+                    )}
                     <div
                         className={classNames(
                             'wbk_thank_you__panel-wrapper',

@@ -106,15 +106,37 @@ class WBK_Stripe_Delayed_Payment
     ): int {
         switch ($timing) {
             case self::TIMING_HOURS_BEFORE:
-                return (int) ($booking_start - (int) round($hours_before * HOUR_IN_SECONDS));
+                $charge_at = (int) ($booking_start - (int) round($hours_before * HOUR_IN_SECONDS));
+                break;
             case self::TIMING_AT_START:
-                return (int) $booking_start;
+                $charge_at = (int) $booking_start;
+                break;
             case self::TIMING_AT_END:
-                return (int) $booking_end;
+                $charge_at = (int) $booking_end;
+                break;
             case self::TIMING_IMMEDIATE:
             default:
-                return time();
+                $charge_at = time();
+                break;
         }
+
+        /**
+         * Filters the UTC timestamp when a delayed Stripe charge should run.
+         *
+         * @param int    $charge_at     UTC unix timestamp.
+         * @param int    $booking_start Booking start timestamp.
+         * @param int    $booking_end   Booking end timestamp.
+         * @param string $timing        Charge timing setting.
+         * @param float  $hours_before  Hours before booking start (for hours_before timing).
+         */
+        return (int) apply_filters(
+            "wbk_stripe_delayed_charge_at",
+            $charge_at,
+            $booking_start,
+            $booking_end,
+            $timing,
+            $hours_before,
+        );
     }
 
     /**
@@ -502,6 +524,17 @@ class WBK_Stripe_Delayed_Payment
             self::save_meta_for_bookings($booking_ids, $meta);
 
             $idempotency = (string) ($meta["idempotency_key"] ?? ("wbk_dc_" . $meta["job_token"]));
+
+            /**
+             * Fires right before a delayed Stripe off-session charge is attempted.
+             *
+             * @param int[]  $booking_ids Booking IDs in the charge group.
+             * @param array  $meta        Delayed charge meta.
+             * @param float  $amount      Amount to charge.
+             * @param string $currency    Currency code.
+             */
+            do_action("wbk_before_stripe_delayed_charge", $booking_ids, $meta, $amount, $currency);
+
             $result = $stripe->create_off_session_payment_intent([
                 "amount" => $amount,
                 "currency" => $currency,
@@ -655,6 +688,16 @@ class WBK_Stripe_Delayed_Payment
         self::save_meta_for_bookings($booking_ids, $meta);
         self::unschedule_charge((int) $booking_ids[0], (string) ($meta["job_token"] ?? ""));
 
+        /**
+         * Fires after a delayed Stripe charge has been paid.
+         *
+         * @param int[]  $booking_ids Booking IDs in the charge group.
+         * @param array  $meta        Delayed charge meta.
+         * @param object $intent      Stripe payment intent.
+         * @param float  $paid_total  Amount paid.
+         */
+        do_action("wbk_after_stripe_delayed_paid", $booking_ids, $meta, $intent, $paid_total);
+
         return ["success" => true, "message" => "paid"];
     }
 
@@ -673,6 +716,16 @@ class WBK_Stripe_Delayed_Payment
         self::save_meta_for_bookings($booking_ids, $meta);
         self::unschedule_charge((int) $booking_ids[0], (string) ($meta["job_token"] ?? ""));
         self::notify_charge_failed($booking_ids, $error_message);
+
+        /**
+         * Fires after a delayed Stripe charge has failed.
+         *
+         * @param int[]  $booking_ids   Booking IDs in the charge group.
+         * @param array  $meta          Delayed charge meta.
+         * @param string $error_message Error message.
+         */
+        do_action("wbk_stripe_delayed_charge_failed", $booking_ids, $meta, $error_message);
+        do_action("wbk_payment_failed", $booking_ids, "stripe_delayed", $error_message);
     }
 
     /**

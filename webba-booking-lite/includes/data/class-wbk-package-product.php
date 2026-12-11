@@ -39,7 +39,15 @@ class WBK_Package_Product extends WBK_Model_Object
      */
     public function is_purchasable()
     {
-        return $this->is_loaded() && $this->get("status") === self::STATUS_PUBLISHED;
+        $purchasable = $this->is_loaded() && $this->get("status") === self::STATUS_PUBLISHED;
+
+        /**
+         * Filters whether a package product can be purchased.
+         *
+         * @param bool                $purchasable Whether the product is purchasable.
+         * @param WBK_Package_Product $product     Package product.
+         */
+        return (bool) apply_filters("wbk_package_is_purchasable", $purchasable, $this);
     }
 
     /**
@@ -124,11 +132,20 @@ class WBK_Package_Product extends WBK_Model_Object
         if ($service_id <= 0) {
             return false;
         }
-        if ($this->get("applicable_for_all_services") === "yes") {
-            return true;
+        if (
+            class_exists("WBK_Package_Processor") &&
+            !WBK_Package_Processor::service_supports_packages($service_id)
+        ) {
+            $eligible = false;
+        } elseif ($this->get("applicable_for_all_services") === "yes") {
+            $eligible = true;
+        } else {
+            $services = $this->get_service_ids();
+            $eligible = empty($services) || in_array($service_id, $services, true);
         }
-        $services = $this->get_service_ids();
-        return empty($services) || in_array($service_id, $services, true);
+
+        /** This filter is documented in includes/data/class-wbk-customer-package.php */
+        return (bool) apply_filters("wbk_package_is_service_eligible", $eligible, $service_id, $this);
     }
 
     /**

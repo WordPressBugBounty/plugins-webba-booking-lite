@@ -102,7 +102,16 @@ export const bookingScenarios: IScenario[] = [
                 const placeIds = Object.keys(value)
 
                 if (selectedServices.length !== placeIds.length) {
-                    return 'please_select_timeslot'
+                    const hasStartEnd = services
+                        .filter(({ selected }) => selected)
+                        .some(
+                            (service) =>
+                                (service as { time_selection?: string })
+                                    .time_selection === 'start_end'
+                        )
+                    return hasStartEnd
+                        ? 'please_select_start_end'
+                        : 'please_select_timeslot'
                 }
 
                 // Check min_slots and max_slots for each service, based on total selected places (not per day)
@@ -114,6 +123,24 @@ export const bookingScenarios: IScenario[] = [
                     const serviceName =
                         (service as any).name || `Service #${serviceId}`
                     const selectedPlaces = value[serviceId] || []
+
+                    if (
+                        (service as { time_selection?: string })
+                            .time_selection === 'start_end'
+                    ) {
+                        const rangePlace = selectedPlaces[0] as
+                            | { time?: number; end_time?: number }
+                            | undefined
+                        if (
+                            !rangePlace?.time ||
+                            !rangePlace?.end_time ||
+                            Number(rangePlace.end_time) <=
+                                Number(rangePlace.time)
+                        ) {
+                            return 'please_select_start_end'
+                        }
+                        continue
+                    }
 
                     const totalSelectedSlots = selectedPlaces.length
 
@@ -275,7 +302,13 @@ export const bookingScenarios: IScenario[] = [
             },
         },
         isVisible: () => {
-            const { paymentMethods, preset } = useBookingContext()
+            const { paymentMethods, preset, forcePackageRedemption } =
+                useBookingContext()
+
+            // Dashboard package booking already locks payment to the package.
+            if (forcePackageRedemption) {
+                return false
+            }
 
             if (
                 paymentMethods &&

@@ -197,7 +197,7 @@ class WBK_Model_Utils {
                 $result[] = $staff_member_id;
             }
         }
-        return $result;
+        return apply_filters( "wbk_staff_member_ids_by_service", $result, $service_id );
     }
 
     /**
@@ -297,6 +297,26 @@ class WBK_Model_Utils {
             }
         }
         return $result;
+    }
+
+    /**
+     * Services that can be assigned to / redeemed with visit packages.
+     * Excludes services using start and end time selection.
+     *
+     * @param bool $restricted
+     * @return array
+     */
+    public static function get_package_eligible_services( $restricted = false ) {
+        $services = self::get_services( $restricted );
+        if ( !is_array( $services ) || empty( $services ) ) {
+            return [];
+        }
+        foreach ( array_keys( $services ) as $service_id ) {
+            if ( class_exists( "WBK_Package_Processor" ) && !WBK_Package_Processor::service_supports_packages( (int) $service_id ) ) {
+                unset($services[$service_id]);
+            }
+        }
+        return $services;
     }
 
     /**
@@ -975,6 +995,23 @@ class WBK_Model_Utils {
         global $wpdb;
         $booking = new WBK_Booking($booking_id);
         $prev_status = $booking->get( "status" );
+        /**
+         * Filters the new booking status before it is saved.
+         * Return an empty value or false to skip the status change.
+         *
+         * @param string $status      New status.
+         * @param int    $booking_id  Booking ID.
+         * @param string $prev_status Previous status.
+         */
+        $status = apply_filters(
+            "wbk_before_booking_status_changed",
+            $status,
+            $booking_id,
+            $prev_status
+        );
+        if ( $status === false || $status === null || $status === "" ) {
+            return;
+        }
         $wpdb->update(
             get_option( "wbk_db_prefix", "" ) . "wbk_appointments",
             [
@@ -1003,6 +1040,17 @@ class WBK_Model_Utils {
             $prev_status,
             $status
         );
+        if ( $status === "arrived" ) {
+            do_action(
+                "wbk_booking_arrived",
+                $booking_id,
+                $prev_status,
+                "manual"
+            );
+        }
+        if ( $status === "noshow" ) {
+            do_action( "wbk_booking_noshow", $booking_id, $prev_status );
+        }
     }
 
     public static function set_booking_end( $booking_id ) {
@@ -1244,6 +1292,12 @@ class WBK_Model_Utils {
             if ( trim( $wbk_allow_book_days_in_advance ) == "" ) {
                 $wbk_allow_book_days_in_advance = "0";
             }
+            $wbk_allow_book_days_in_advance = apply_filters(
+                "wbk_max_advance_booking",
+                $wbk_allow_book_days_in_advance,
+                $service_id,
+                $staff_member_id
+            );
             if ( $wbk_allow_book_days_in_advance != "0" ) {
                 $limit2 = time() + $wbk_allow_book_days_in_advance * 24 * 60 * 60;
                 if ( $day_to_render > $limit2 ) {
@@ -1298,7 +1352,14 @@ class WBK_Model_Utils {
             }
             $day_to_render = strtotime( "tomorrow", $day_to_render );
         }
-        return $arr_disabled;
+        return apply_filters(
+            "wbk_service_availability_dates",
+            $arr_disabled,
+            $service_id,
+            $start_date,
+            $number_of_days,
+            $staff_member_id
+        );
     }
 
     static function get_quantity_by_range_sevices( $start, $end, $services ) {
@@ -1516,7 +1577,7 @@ class WBK_Model_Utils {
             $payment_methods["apple_pay"] = __( get_option( "wbk_apple_pay_button_text", "Apple Pay" ) );
             $payment_methods["stripe_others"] = __( get_option( "wbk_stripe_other_button_text", "Other Payments" ) );
         }
-        return $payment_methods;
+        return apply_filters( "wbk_available_payment_methods", $payment_methods );
     }
 
     public static function get_all_payment_methods() {
@@ -1538,7 +1599,7 @@ class WBK_Model_Utils {
         $payment_methods_all["google_pay"] = __( get_option( "wbk_google_pay_button_text", "Google Pay" ) . $pro_version_suffix );
         $payment_methods_all["apple_pay"] = __( get_option( "wbk_apple_pay_button_text", "Apple Pay" ) . $pro_version_suffix );
         $payment_methods_all["stripe_others"] = __( get_option( "wbk_stripe_other_button_text", "Other Payments" ) . $pro_version_suffix );
-        return $payment_methods_all;
+        return apply_filters( "wbk_all_payment_methods", $payment_methods_all );
     }
 
     /**
@@ -1784,7 +1845,7 @@ class WBK_Model_Utils {
         if ( $booking->get_price() > 0 ) {
             $price = WBK_Format_Utils::format_price( $booking->get_price() );
         }
-        return [
+        $booking_data = [
             "id"              => $booking_id,
             "service_id"      => $service->get_id(),
             "service_name"    => $service->get_name(),
@@ -1798,6 +1859,19 @@ class WBK_Model_Utils {
             "status"          => $booking->get_status(),
             "amount_paid"     => $booking->get( "amount_paid" ),
         ];
+        /**
+         * Filters the booking data used by the customer dashboard / REST responses.
+         *
+         * @param array       $booking_data Booking data.
+         * @param WBK_Booking $booking      Booking object.
+         * @param WBK_Service $service      Service object.
+         */
+        return apply_filters(
+            "wbk_booking_dashboard_data",
+            $booking_data,
+            $booking,
+            $service
+        );
     }
 
     static function get_total_count_of_bookings() {
@@ -2198,12 +2272,12 @@ class WBK_Model_Utils {
             "booking_finished"              => __( "Booking is finished", "webba-booking-lite" ),
             "gift_card_purchased"           => __( "Gift card is purchased", "webba-booking-lite" ),
             "gift_card_sent"                => __( "Gift card is sent", "webba-booking-lite" ),
-            "package_purchased"             => __( "Visit package is purchased", "webba-booking-lite" ),
-            "package_granted"               => __( "Visit package is granted", "webba-booking-lite" ),
-            "package_low_balance"           => __( "Visit package low balance", "webba-booking-lite" ),
-            "package_expiring"              => __( "Visit package expiring soon", "webba-booking-lite" ),
-            "package_expired"               => __( "Visit package expired", "webba-booking-lite" ),
-            "package_credits_restored"      => __( "Visit package credits restored", "webba-booking-lite" ),
+            "package_purchased"             => __( "Package is purchased", "webba-booking-lite" ),
+            "package_granted"               => __( "Package is granted", "webba-booking-lite" ),
+            "package_low_balance"           => __( "Package low balance", "webba-booking-lite" ),
+            "package_expiring"              => __( "Package expiring soon", "webba-booking-lite" ),
+            "package_expired"               => __( "Package expired", "webba-booking-lite" ),
+            "package_credits_restored"      => __( "Package credits restored", "webba-booking-lite" ),
             "slot_wait_list_available"      => __( "Wait list: time slot became available", "webba-booking-lite" ),
         ];
         return $notification_types;

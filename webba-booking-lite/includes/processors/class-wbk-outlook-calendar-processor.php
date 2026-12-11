@@ -51,6 +51,15 @@ class WBK_Outlook_Calendar_Processor extends WBK_Connected_Calendar_Processor {
     }
 
     /**
+     * Provider slug passed to calendar hooks.
+     *
+     * @return string
+     */
+    protected function get_event_provider_slug() {
+        return "outlook";
+    }
+
+    /**
      * Create a calendar event in the primary calendar
      *
      * @param int $timestamp Unix timestamp for the event start time

@@ -14,6 +14,7 @@ import { Value } from 'react-calendar/dist/esm/shared/types.js'
 import { store_name } from '../../../../store/frontend'
 import { BookingCalendar } from '../../../components/BookingCalendar/BookingCalendar'
 import { Timeslots } from '../../../components/Timeslots/Timeslots'
+import { StartEndTimePicker } from '../../../components/StartEndTimePicker/StartEndTimePicker'
 import { IPlace, IServiceProps } from '../../../components/Services/types'
 import { weekDaysSlugs, wbkGetTimezoneOffset } from '../../../../admin/components/Form/utils/dateTime'
 import { useBookingContext } from '../../../providers/BookingFormProvider/BookingFormProvider'
@@ -357,6 +358,15 @@ export const WaterfallAvailabilityCalendar = ({
         [service.id, service.label, service.quantity, staffIdForApi]
     )
 
+    const handleSetStartEndPlace = useCallback(
+        (place: IPlace | null) => {
+            service.onUpdate({ places: place ? [place] : [] })
+        },
+        [service]
+    )
+
+    const isStartEndMode = service.time_selection === 'start_end'
+
     const isTimeslotsLoading = Boolean(loading?.serviceTimeslots?.[service.id])
 
     useEffect(() => {
@@ -404,30 +414,46 @@ export const WaterfallAvailabilityCalendar = ({
                     className="wbk_waterfall_form__timeslots"
                     ref={timeslotsRef}
                 >
-                    <Timeslots
-                        timeslots={visibleTimeslots}
-                        selectedSlots={
-                            places
-                                .filter(({ date }) => isSameDay(date, selectedDate))
-                                .map(({ timeslot }) => timeslot)
-                        }
-                        setSlot={handleSetTime}
-                        onPlaceStaffSelect={handleSetPlaceStaff}
-                        max_quantity={Number(service.max_quantity)}
-                        quantity={service.quantity}
-                        serviceId={service.id}
-                        min_slots={service.min_slots}
-                        max_slots={service.max_slots}
-                        consecutive_timeslots={service.consecutive_timeslots}
-                        places={places}
-                        selectedDate={selectedDate}
-                        group_booking={service.group_booking}
-                        limited_timeslot={service.limited_timeslot}
-                        showStaffSelector={showTimeslotStaffSelector}
-                        waitListEnabled={waitListEnabledForService}
-                        subscribedWaitListSlots={subscribedWaitListSlots}
-                        onJoinWaitList={handleJoinWaitList}
-                    />
+                    {isStartEndMode ? (
+                        <StartEndTimePicker
+                            serviceId={service.id}
+                            selectedDate={selectedDate}
+                            day={getUnixTime(
+                                fromZonedTime(selectedDate, timezone)
+                            )}
+                            offset={wbkGetTimezoneOffset(userTimezone)}
+                            staffId={staffIdForApi}
+                            places={places}
+                            onChange={handleSetStartEndPlace}
+                        />
+                    ) : (
+                        <Timeslots
+                            timeslots={visibleTimeslots}
+                            selectedSlots={
+                                places
+                                    .filter(({ date }) =>
+                                        isSameDay(date, selectedDate)
+                                    )
+                                    .map(({ timeslot }) => timeslot)
+                            }
+                            setSlot={handleSetTime}
+                            onPlaceStaffSelect={handleSetPlaceStaff}
+                            max_quantity={Number(service.max_quantity)}
+                            quantity={service.quantity}
+                            serviceId={service.id}
+                            min_slots={service.min_slots}
+                            max_slots={service.max_slots}
+                            consecutive_timeslots={service.consecutive_timeslots}
+                            places={places}
+                            selectedDate={selectedDate}
+                            group_booking={service.group_booking}
+                            limited_timeslot={service.limited_timeslot}
+                            showStaffSelector={showTimeslotStaffSelector}
+                            waitListEnabled={waitListEnabledForService}
+                            subscribedWaitListSlots={subscribedWaitListSlots}
+                            onJoinWaitList={handleJoinWaitList}
+                        />
+                    )}
                 </div>
             )}
             <WaitListPopup

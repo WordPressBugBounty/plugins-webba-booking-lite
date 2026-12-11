@@ -135,6 +135,13 @@ class WBK_Mollie {
         $result = WBK_Gift_Card::create_from_paid_order( $pending['gift_card'], 'mollie', $payment_id );
         if ( !empty( $result['success'] ) ) {
             WBK_Gift_Card::delete_pending_order( $payment_id );
+            do_action(
+                'wbk_after_mollie_paid',
+                [],
+                [],
+                $payment,
+                'gift_card'
+            );
             return 'paid';
         }
         return $payment->status;
@@ -174,6 +181,13 @@ class WBK_Mollie {
             return (string) $payment->status;
         }
         WBK_Package_Processor::delete_pending_order( $payment_id );
+        do_action(
+            'wbk_after_mollie_paid',
+            [],
+            [],
+            $payment,
+            'package'
+        );
         return 'paid';
     }
 

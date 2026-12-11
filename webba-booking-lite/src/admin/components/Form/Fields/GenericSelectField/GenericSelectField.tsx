@@ -432,6 +432,7 @@ export const createGenericSelectField: FormComponentConstructor<any> = ({
                                     return misc?.disabled_options.includes(option.value)
                                 }}
                                 maxMenuHeight={maxMenuHeight}
+                                isClearable={misc?.clearable || multiple || false}
                             />
                         </div>
                         {addableModelName && (

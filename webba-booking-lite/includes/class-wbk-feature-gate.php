@@ -39,18 +39,32 @@ class WBK_Feature_Gate
         if (wbk_fs()->is_free_plan()) {
             // user is on free plan
             if ($free_logic === 'only_old_users') {
-                return self::is_old_user();
+                $allowed = self::is_old_user();
             } else {
-                return false;
+                $allowed = false;
             }
         } else {
             // user is on paid plan
             if (self::check_if_plan_is_enough($minimal_plan)) {
-                return true;
+                $allowed = true;
             } else {
-                return false;
+                $allowed = false;
             }
         }
+
+        /**
+         * Filters whether the required plan is available.
+         *
+         * @param bool        $allowed      Whether the feature is available.
+         * @param string      $minimal_plan Required plan slug.
+         * @param string|null $free_logic   Free-plan handling mode.
+         */
+        return (bool) apply_filters(
+            'wbk_have_required_plan',
+            $allowed,
+            $minimal_plan,
+            $free_logic
+        );
     }
 
     static function is_old_user()
@@ -195,7 +209,14 @@ class WBK_Feature_Gate
             $result[$plan] = self::check_if_plan_is_enough($plan);
         }
         $result['old_free'] = $current_plan === 'free' && self::is_old_user();
-        return $result;
+
+        /**
+         * Filters the plan comparison map.
+         *
+         * @param array  $result       Plan slug => whether the current plan is sufficient.
+         * @param string $current_plan Current plan slug.
+         */
+        return apply_filters('wbk_plan_map', $result, $current_plan);
     }
 
     /**

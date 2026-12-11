@@ -30,6 +30,7 @@ export const SidebarItem = ({
     duration,
     hide_price,
     staffId,
+    time_selection,
 }: ISidebarItemProps) => {
     const wording = useWording()
     const {
@@ -47,8 +48,11 @@ export const SidebarItem = ({
         () => getDateFnsLocale(locale || 'en'),
         [locale]
     )
+    const hasPlaces = Array.isArray(places) && places.length > 0
     const servicePrice = useMemo(() => {
-        const matchedItems = amountData.items.filter((item) => item.id === id)
+        const matchedItems = hasPlaces
+            ? amountData.items.filter((item) => item.id === id)
+            : []
         if (matchedItems.length > 0) {
             return matchedItems.reduce(
                 (sum, item) => sum + (item.price || 0),
@@ -57,15 +61,18 @@ export const SidebarItem = ({
         }
 
         const numericPrice = Number(price)
-        if (numericPrice > 0 && quantity > 0) {
-            return numericPrice * quantity
+        const itemQuantity = Math.max(1, Number(quantity) || 1)
+        if (numericPrice > 0 && itemQuantity > 0) {
+            return numericPrice * itemQuantity
         }
 
         return 0
-    }, [amountData, id, price, quantity])
+    }, [amountData, hasPlaces, id, price, quantity])
 
     const toPay = useMemo(() => {
-        const matchedItems = amountData.items.filter((item) => item.id === id)
+        const matchedItems = hasPlaces
+            ? amountData.items.filter((item) => item.id === id)
+            : []
         if (matchedItems.length > 0) {
             return matchedItems.reduce(
                 (sum, item) => sum + (item.item_to_pay || 0),
@@ -74,12 +81,13 @@ export const SidebarItem = ({
         }
 
         const numericPrice = Number(price)
-        if (numericPrice > 0 && quantity > 0) {
-            return numericPrice * quantity
+        const itemQuantity = Math.max(1, Number(quantity) || 1)
+        if (numericPrice > 0 && itemQuantity > 0) {
+            return numericPrice * itemQuantity
         }
 
         return 0
-    }, [amountData, id, price, quantity])
+    }, [amountData, hasPlaces, id, price, quantity])
     const [expanded, setExpanded] = useState(false)
 
     const haveDeposit = amountData.items.find(
@@ -147,11 +155,24 @@ export const SidebarItem = ({
                 locale: dateFnsLocale,
             })
             const existingGroup = groups.get(dateKey)
+            const startLabel = wbkFormat(
+                place.timeslot,
+                timeFormat,
+                userTimezone,
+                {
+                    locale: dateFnsLocale,
+                }
+            )
+            const endLabel =
+                place.end_time != null
+                    ? wbkFormat(place.end_time, timeFormat, userTimezone, {
+                          locale: dateFnsLocale,
+                      })
+                    : null
             const timePill = {
                 timeslot: place.timeslot,
-                timeLabel: wbkFormat(place.timeslot, timeFormat, userTimezone, {
-                    locale: dateFnsLocale,
-                }),
+                timeLabel:
+                    endLabel != null ? `${startLabel} - ${endLabel}` : startLabel,
             }
 
             if (existingGroup) {
@@ -172,6 +193,21 @@ export const SidebarItem = ({
     }, [places, timeFormat, userTimezone, dateFnsLocale])
 
     const durationText = useMemo(() => {
+        const rangePlace = places?.[0]
+        if (
+            time_selection === 'start_end' &&
+            rangePlace?.end_time != null &&
+            rangePlace?.timeslot != null &&
+            Number(rangePlace.end_time) > Number(rangePlace.timeslot)
+        ) {
+            const rangeMinutes = Math.round(
+                (Number(rangePlace.end_time) - Number(rangePlace.timeslot)) / 60
+            )
+            if (Number.isFinite(rangeMinutes) && rangeMinutes > 0) {
+                return minutesToText(rangeMinutes, { h: 'h', min: 'm', d: 'd' })
+            }
+        }
+
         if (typeof duration === 'undefined' || duration === '') {
             return ''
         }
@@ -182,7 +218,7 @@ export const SidebarItem = ({
         }
 
         return minutesToText(minutes, { h: 'h', min: 'm', d: 'd' })
-    }, [duration])
+    }, [duration, places, time_selection])
 
     const serviceHasStaff = useMemo(() => {
         const list = preset?.staff_members as { services?: string[] }[] | undefined

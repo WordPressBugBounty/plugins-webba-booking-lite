@@ -15,6 +15,7 @@ import { getPlainTextFromHtml } from '../../lib/utils'
 import { StaffSelector } from '../StaffSelector/StaffSelector'
 import { IStaffOption } from '../StaffSelector/types'
 import { getStaffOptionsForService } from '../StaffSelector/utils'
+import { serviceHasPurchasablePackage } from '../../screens/Packages/utils'
 
 const DESCRIPTION_TRUNCATE_LENGTH = 190
 
@@ -41,9 +42,17 @@ export const ServiceItem = ({
         formData,
         onStaffSelect,
         extractedAttrStaff,
+        packageProducts,
+        openPackagePurchase,
+        forcePackageRedemption,
     } = useBookingContext()
     const wording = useWording()
     const [descriptionExpanded, setDescriptionExpanded] = useState(false)
+    const showPurchasePackage =
+        !forcePackageRedemption &&
+        !lockSelection &&
+        !!preset?.settings?.packages_enabled &&
+        serviceHasPurchasablePackage(id, packageProducts)
     const descriptionPlainText = description ? getPlainTextFromHtml(description) : ''
     const shouldTruncate =
         descriptionPlainText.length > DESCRIPTION_TRUNCATE_LENGTH
@@ -126,7 +135,7 @@ export const ServiceItem = ({
     const selectedStaffId =
         staffId ??
         (formData?.staff as Record<string, string | null> | undefined)?.[
-            String(id)
+        String(id)
         ] ??
         null
 
@@ -230,17 +239,17 @@ export const ServiceItem = ({
                             )}
                             {...(descriptionExpanded || !shouldTruncate
                                 ? {
-                                      dangerouslySetInnerHTML: {
-                                          __html: description,
-                                      },
-                                  }
+                                    dangerouslySetInnerHTML: {
+                                        __html: description,
+                                    },
+                                }
                                 : {
-                                      children:
-                                          descriptionPlainText.slice(
-                                              0,
-                                              DESCRIPTION_TRUNCATE_LENGTH
-                                          ),
-                                  })}
+                                    children:
+                                        descriptionPlainText.slice(
+                                            0,
+                                            DESCRIPTION_TRUNCATE_LENGTH
+                                        ),
+                                })}
                         />
                     )}
                     {description && shouldTruncate && (
@@ -300,6 +309,23 @@ export const ServiceItem = ({
                         selectedStaffId={selectedStaffId}
                         onSelect={(staffId: string | null) => onStaffSelect(id, staffId)}
                     />
+                </div>
+            )}
+            {showPurchasePackage && (
+                <div
+                    className="wbk_service_item__package-actions"
+                    onClick={(e) => {
+                        e.preventDefault()
+                        e.stopPropagation()
+                    }}
+                >
+                    <Button
+                        type="secondary"
+                        classes="wbk_service_item__purchase-package-button"
+                        onClick={() => openPackagePurchase(Number(id))}
+                    >
+                        {wording.purchase_package || __('Purchase package', 'webba-booking-lite')}
+                    </Button>
                 </div>
             )}
             {!lockSelection && (

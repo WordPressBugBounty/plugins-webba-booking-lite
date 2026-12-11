@@ -442,6 +442,17 @@ class WBK_Webba_Connect
             $args["body"] = wp_json_encode($payload);
         }
 
+        /**
+         * Filters the HTTP request args sent to the Webba Connect assistance API.
+         *
+         * @param array  $args     wp_remote_request() arguments.
+         * @param string $url      Full request URL.
+         * @param string $method   HTTP method.
+         * @param string $endpoint API endpoint.
+         * @param array|null $payload Request payload.
+         */
+        $args = apply_filters("wbk_connect_request_args", $args, $url, $method, $endpoint, $payload);
+
         $response = wp_remote_request($url, $args);
 
         if (is_wp_error($response)) {

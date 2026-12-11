@@ -49,6 +49,7 @@ export const useWebba5Booking = (
         stripeObj,
         squareObj,
         amountData,
+        forcePackageRedemption,
     } = useBookingContext()
     const { fetchBookingFields, fetchBookingAmounts } = useDispatch(store_name)
     const processBooking = useProcessBooking()
@@ -467,10 +468,36 @@ export const useWebba5Booking = (
         }
 
         if (!selectedService || !hasSelectedTimeslot) {
+            if (selectedService?.time_selection === 'start_end') {
+                return (
+                    wording.please_select_start_end ||
+                    __(
+                        'Please select a start and end time',
+                        'webba-booking-lite'
+                    )
+                )
+            }
             return (
                 wording.please_select_timeslot ||
                 __('Please select a time slot', 'webba-booking-lite')
             )
+        }
+        if (selectedService.time_selection === 'start_end') {
+            const rangePlace = selectedService.places?.[0]
+            if (
+                !rangePlace?.timeslot ||
+                !rangePlace?.end_time ||
+                Number(rangePlace.end_time) <= Number(rangePlace.timeslot)
+            ) {
+                return (
+                    wording.please_select_start_end ||
+                    __(
+                        'Please select a start and end time',
+                        'webba-booking-lite'
+                    )
+                )
+            }
+            return null
         }
         if (selectedService.limited_timeslot) {
             const totalSelectedSlots = selectedService.places?.length || 0
@@ -496,6 +523,7 @@ export const useWebba5Booking = (
         selectedUnit,
         wording.please_select_service,
         wording.please_select_timeslot,
+        wording.please_select_start_end,
         wording.the_entered_number_is_invalid,
     ])
 
@@ -521,6 +549,9 @@ export const useWebba5Booking = (
     }, [bookingMode, services, units])
 
     const showPaymentStep = useMemo(() => {
+        if (forcePackageRedemption) {
+            return false
+        }
         if (!paymentMethods || paymentMethods.length === 0) {
             return false
         }
@@ -536,7 +567,7 @@ export const useWebba5Booking = (
             return false
         }
         return true
-    }, [paymentMethods, preset])
+    }, [paymentMethods, preset, forcePackageRedemption])
 
     const { canSubmit, submitError } = useMemo(() => {
         if (!canSubmitFields) {

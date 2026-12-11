@@ -18,6 +18,7 @@ import calendarRangeIcon from '../../../../public/images/icon-calendar.svg'
 import dayCountIcon from '../../../../public/images/icon-clock.svg'
 import { IExtraProps } from '../Extras/types'
 import { areAllSelectedPricesHidden } from '../../lib/hidePrice/areAllSelectedPricesHidden'
+import { getFrontendItemsTotal } from '../../hooks/useBookingSummaryTotal'
 
 const parseYmdLocal = (ymd: string): Date => {
     const parts = ymd.split('-').map(Number)
@@ -203,8 +204,23 @@ export const Sidebar: FC<ISidebarProps> = ({
         prevIdsRef.current = currentIds
     }, [sortedItems])
 
+    const hasSelectedServiceTimeslot = sortedItems.some(
+        (item) => Array.isArray(item.places) && item.places.length > 0
+    )
+    const hasAmountTimeslot =
+        bookingMode === 'units'
+            ? hasSelectedUnitOffer
+            : hasSelectedServiceTimeslot
+    const frontendTotal = useMemo(
+        () => getFrontendItemsTotal(sortedItems),
+        [sortedItems]
+    )
+
     // Local fallback calculation for total
     const localCalculatedTotal = useMemo(() => {
+        if (!hasAmountTimeslot) {
+            return frontendTotal
+        }
         let total = 0
         sortedItems.forEach((service) => {
             const matchedItems = amountData.items.filter(
@@ -223,26 +239,27 @@ export const Sidebar: FC<ISidebarProps> = ({
             }
         })
         return total
-    }, [amountData, sortedItems])
-
-    // Use API total if available, otherwise fallback
-    const apiTotal = Number(amountData.to_pay_total)
-    const displayTotal = !isNaN(apiTotal) ? apiTotal : localCalculatedTotal
+    }, [amountData, frontendTotal, hasAmountTimeslot, sortedItems])
 
     const isNarrowForm = preset?.settings?.narrow_form === true
 
-    // Fallback tax calculation logic
     const apiTax = Number(amountData.tax_to_pay)
     let displayTax = 0
-    if (!isNaN(apiTax) && apiTax > 0) {
+    if (hasAmountTimeslot && !isNaN(apiTax) && apiTax > 0) {
         displayTax = apiTax
-    } else {
+    } else if (hasAmountTimeslot) {
         const presetTax = Number(preset?.settings?.tax)
         if (!isNaN(presetTax) && presetTax > 0) {
-            // Calculate tax based on localCalculatedTotal
             displayTax = (localCalculatedTotal * presetTax) / 100
         }
     }
+
+    const apiTotal = Number(amountData.to_pay_total)
+    const displayTotal = !hasAmountTimeslot
+        ? frontendTotal
+        : !isNaN(apiTotal) && apiTotal > 0
+          ? apiTotal
+          : localCalculatedTotal + displayTax
 
     const isAddMoreVisible = useMemo(() => {
         return (
@@ -308,11 +325,7 @@ export const Sidebar: FC<ISidebarProps> = ({
                     <CloseIcon />
                 </div>
                 <h3 className={'wbk_sidebar__title'}>{title}</h3>
-                {!!sortedItems.length &&
-                    (bookingMode === 'units' ||
-                        sortedItems.some(
-                            (item) => item.places && item.places.length > 0
-                        )) ? (
+                {!!sortedItems.length ? (
                     <>
                         <div className={'wbk_sidebar__items'}>
                             <div className={'wbk_sidebar__items__inner'}>
@@ -323,7 +336,11 @@ export const Sidebar: FC<ISidebarProps> = ({
                                         item.id,
                                         idx
                                     )
+                                    const hasItemPlaces =
+                                        Array.isArray(item.places) &&
+                                        item.places.length > 0
                                     const price =
+                                        hasItemPlaces &&
                                         typeof apiPrice === 'number' &&
                                             !isNaN(apiPrice)
                                             ? apiPrice
@@ -657,7 +674,9 @@ export const Sidebar: FC<ISidebarProps> = ({
                                                         : ''}
                                                 </strong>
                                             </p>
-                                            {canShowUnitPrice && displayTotal > 0 && (
+                                            {canShowUnitPrice &&
+                                                hasAmountTimeslot &&
+                                                displayTotal > 0 && (
                                                 <p
                                                     className={
                                                         'wbk_sidebar__items__item__subline'
@@ -783,7 +802,7 @@ export const Sidebar: FC<ISidebarProps> = ({
                             )
                             : wording.empty_summary ||
                             __(
-                                'Please select a service and slot to see a summary here.',
+                                'Please select a service to see a summary here.',
                                 'webba-booking-lite'
                             )}
                     </p>

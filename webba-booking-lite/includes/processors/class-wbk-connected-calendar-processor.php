@@ -35,6 +35,12 @@ abstract class WBK_Connected_Calendar_Processor {
     protected $provider;
 
     /**
+     * Booking ID the next create/update/delete API call is made for (used by calendar hooks).
+     * @var int|null
+     */
+    protected $event_booking_id = null;
+
+    /**
      * Constructor
      *
      * Usage patterns:
@@ -111,6 +117,104 @@ abstract class WBK_Connected_Calendar_Processor {
      */
     public function set_calendar_id( $calendar_id ) {
         $this->calendar_id = ( $calendar_id ? $calendar_id : "" );
+    }
+
+    /**
+     * Set the booking the following create/update/delete calls are made for.
+     * The ID is passed to the calendar event hooks (wbk_before_calendar_event_create etc.).
+     *
+     * @param int|string|null $booking_id Booking ID.
+     * @return static
+     */
+    public function set_event_booking_id( $booking_id ) {
+        $this->event_booking_id = ( $booking_id ? intval( $booking_id ) : null );
+        return $this;
+    }
+
+    /**
+     * Provider slug passed to the calendar hooks (google, outlook, icloud).
+     *
+     * @return string
+     */
+    protected function get_event_provider_slug() {
+        return (string) $this->provider;
+    }
+
+    /**
+     * Filter attendee emails of a calendar event.
+     *
+     * @param array $emails Attendee emails.
+     * @return array
+     */
+    protected function filter_event_attendees( $emails ) {
+        $emails = ( is_array( $emails ) ? $emails : [] );
+        $filtered = apply_filters(
+            "wbk_calendar_event_attendees",
+            $emails,
+            $this->event_booking_id,
+            $this->get_event_provider_slug()
+        );
+        return ( is_array( $filtered ) ? $filtered : $emails );
+    }
+
+    /**
+     * Run the wbk_before_calendar_event_create filter.
+     *
+     * @param array $payload Provider API payload.
+     * @return array|WP_Error Payload to send, or WP_Error when creation is aborted.
+     */
+    protected function apply_before_event_create( $payload ) {
+        $payload = apply_filters(
+            "wbk_before_calendar_event_create",
+            $payload,
+            $this->event_booking_id,
+            $this->get_event_provider_slug()
+        );
+        if ( $payload === false ) {
+            return new WP_Error("event_creation_aborted", "Calendar event creation was aborted.");
+        }
+        return $payload;
+    }
+
+    /**
+     * Run the wbk_before_calendar_event_update filter.
+     *
+     * @param array  $payload  Provider API payload.
+     * @param string $event_id Provider event ID.
+     * @return array|WP_Error Payload to send, or WP_Error when the update is aborted.
+     */
+    protected function apply_before_event_update( $payload, $event_id ) {
+        $payload = apply_filters(
+            "wbk_before_calendar_event_update",
+            $payload,
+            $this->event_booking_id,
+            $this->get_event_provider_slug(),
+            $event_id
+        );
+        if ( $payload === false ) {
+            return new WP_Error("event_update_aborted", "Calendar event update was aborted.");
+        }
+        return $payload;
+    }
+
+    /**
+     * Run the wbk_before_calendar_event_delete filter.
+     *
+     * @param string $event_id Provider event ID.
+     * @return bool|WP_Error True to delete, false to skip deletion, WP_Error to abort with an error.
+     */
+    protected function apply_before_event_delete( $event_id ) {
+        $allow = apply_filters(
+            "wbk_before_calendar_event_delete",
+            true,
+            $event_id,
+            $this->event_booking_id,
+            $this->get_event_provider_slug()
+        );
+        if ( is_wp_error( $allow ) ) {
+            return $allow;
+        }
+        return $allow !== false;
     }
 
     /**
@@ -356,7 +460,9 @@ abstract class WBK_Connected_Calendar_Processor {
         }
         // Get title and description from options
         $title = get_option( "wbk_gg_calendar_event_title", "#customer_name" );
+        $title = apply_filters( "wbk_gg_calendar_event_title", $title, $service_id );
         $description = get_option( "wbk_gg_calendar_event_description", "#customer_name #customer_phone" );
+        $description = apply_filters( "wbk_gg_calendar_event_description", $description, $service_id );
         // Replace {n} with newline in description
         $description = str_replace( "{n}", "\n", $description );
         // Process placeholders
@@ -378,22 +484,39 @@ abstract class WBK_Connected_Calendar_Processor {
         if ( !$start_timestamp ) {
             return new WP_Error("invalid_booking_time", "Booking has no start time");
         }
-        if ( $service !== null ) {
-            $duration = $service->get_duration();
-        } else {
-            $duration = (int) $booking->get( "duration" );
-            if ( $duration < 1 ) {
-                $duration = 60;
-            }
+        $duration = (int) $booking->get( "duration" );
+        if ( $duration < 1 && $service !== null ) {
+            $duration = (int) $service->get_duration();
         }
-        return [
+        if ( $duration < 1 ) {
+            $duration = 60;
+        }
+        $location = "";
+        if ( $service !== null ) {
+            $location = (string) $service->get( "address" );
+        }
+        $location = apply_filters(
+            "wbk_calendar_event_location",
+            $location,
+            $booking_id,
+            $this->get_event_provider_slug()
+        );
+        $event_data = [
             "booking"         => $booking,
             "service"         => $service,
             "title"           => $title,
             "description"     => $description,
             "start_timestamp" => $start_timestamp,
             "duration"        => $duration,
+            "location"        => $location,
         ];
+        $filtered_event_data = apply_filters(
+            "wbk_calendar_event_data",
+            $event_data,
+            $booking_id,
+            $this->get_event_provider_slug()
+        );
+        return ( is_array( $filtered_event_data ) || is_wp_error( $filtered_event_data ) ? $filtered_event_data : $event_data );
     }
 
     /**
@@ -442,6 +565,7 @@ abstract class WBK_Connected_Calendar_Processor {
      * @return string|array|WP_Error Event ID on success, WP_Error on failure
      */
     public function create_event_from_booking( $booking_id, $event_id_field_name = null ) {
+        $this->set_event_booking_id( $booking_id );
         $event_data = $this->prepare_event_data_from_booking( $booking_id );
         if ( is_wp_error( $event_data ) ) {
             return $event_data;
@@ -476,6 +600,7 @@ abstract class WBK_Connected_Calendar_Processor {
      * @return string|array|WP_Error Event ID on success, WP_Error on failure
      */
     public function update_event_from_booking( $booking_id, $event_id_field_names = null ) {
+        $this->set_event_booking_id( $booking_id );
         $event_data = $this->prepare_event_data_from_booking( $booking_id );
         if ( is_wp_error( $event_data ) ) {
             return $event_data;

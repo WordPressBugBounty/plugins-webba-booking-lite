@@ -64,6 +64,7 @@ export interface IAmountItem {
     price: number
     item_to_pay: number
     have_deposit: boolean
+    hide_price?: boolean
 }
 
 export interface IAmountData {

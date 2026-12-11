@@ -103,6 +103,7 @@ export const WaterfallCheckoutFields = () => {
         setFormData,
         preset,
         loading,
+        forcePackageRedemption,
     } = useBookingContext()
     const { fetchBookingAmounts, fetchPaymentMethods } = useDispatch(store_name)
 
@@ -239,11 +240,15 @@ export const WaterfallCheckoutFields = () => {
             return
         }
         lastPaymentMethodsRef.current = list
-        if (list.length === 1 && list[0]?.id != null) {
+        if (
+            !forcePackageRedemption &&
+            list.length === 1 &&
+            list[0]?.id != null
+        ) {
             setFormData('payment_method', list[0].id)
         }
         setFormObj('paymentMethods', list)
-    }, [paymentMethods])
+    }, [paymentMethods, forcePackageRedemption, setFormData, setFormObj])
 
     const prevFieldValues = useRef<{ [slug: string]: any }>({})
 

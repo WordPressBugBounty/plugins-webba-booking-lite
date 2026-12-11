@@ -133,22 +133,28 @@
             "default_value": null,
             "editable": true
         },
-        "service_woo_product": {
+        "package_product_woo_product": {
             "type": "string",
             "input_type": "select",
             "hidden": true,
-            "title": "WooCommerce product ID",
+            "title": "WooCommerce product",
             "tab": "pricing",
             "misc": {
-                "tooltip": "Set ID of the product associated with this service. Set only if WooCommerce is used as payment method.",
+                "tooltip": "Set WooCommerce product associated with this package. Set only if WooCommerce is used as payment method.",
                 "sub_type": "none_negative_integer",
                 "pro_version": true,
                 "required_plan": "standard",
                 "options": "backend"
             },
             "required": false,
-            "dependency": [],
-            "default_value": "0",
+            "dependency": [
+                [
+                    "payment_methods",
+                    "contains",
+                    "woocommerce"
+                ]
+            ],
+            "default_value": null,
             "editable": true
         },
         "package_product_expiry_type": {
@@ -178,8 +184,8 @@
             "tab": "rules",
             "misc": {
                 "tooltip": "Package expires on this date.",
-                "date_format": "F j, Y",
-                "time_zone": "Asia/Dhaka"
+                "date_format": "d.m.Y",
+                "time_zone": "Europe/Warsaw"
             },
             "required": false,
             "dependency": [

@@ -51,3 +51,13 @@ export const redirectAfterBooking = (
     window.location.assign(getRedirectPage(settings?.booking_redirect_page))
     return true
 }
+
+export const redirectToStripeSuccessPage = (redirectUrl: unknown) => {
+    const destination = getRedirectPage(redirectUrl)
+    if (!destination) {
+        return false
+    }
+
+    window.location.assign(destination)
+    return true
+}

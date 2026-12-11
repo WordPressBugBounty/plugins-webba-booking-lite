@@ -55,6 +55,44 @@ class WBK_Customer_Package extends WBK_Model_Object
     }
 
     /**
+     * Rules used for service eligibility / public API.
+     * Keeps the purchase snapshot, but if the linked product is now
+     * applicable to all services, reflect that so admin product updates apply.
+     *
+     * @return array
+     */
+    public function get_effective_rules()
+    {
+        $rules = $this->get_rules();
+        $flag = $rules["applicable_for_all_services"] ?? "";
+        $applies_to_all =
+            $flag === "yes" ||
+            $flag === true ||
+            $flag === 1 ||
+            $flag === "1";
+
+        $product_id = absint($this->get("product_id"));
+        if (!$applies_to_all && $product_id > 0 && class_exists("WBK_Package_Product")) {
+            $product = new WBK_Package_Product($product_id);
+            if ($product->is_loaded() && $product->get("applicable_for_all_services") === "yes") {
+                $applies_to_all = true;
+            }
+        }
+
+        if ($applies_to_all) {
+            $rules["applicable_for_all_services"] = "yes";
+            $rules["services"] = [];
+        } else {
+            $rules["applicable_for_all_services"] = "";
+            $rules["services"] = isset($rules["services"])
+                ? array_values(array_map("absint", (array) $rules["services"]))
+                : [];
+        }
+
+        return $rules;
+    }
+
+    /**
      * @return array<int,array>
      */
     public function get_ledger()
@@ -163,17 +201,42 @@ class WBK_Customer_Package extends WBK_Model_Object
      */
     public function is_service_eligible($service_id)
     {
-        $rules = $this->get_rules();
-        if (!empty($rules["applicable_for_all_services"]) && $rules["applicable_for_all_services"] === "yes") {
-            return true;
+        $service_id = absint($service_id);
+        if (
+            class_exists("WBK_Package_Processor") &&
+            !WBK_Package_Processor::service_supports_packages($service_id)
+        ) {
+            $eligible = false;
+        } else {
+            $rules = $this->get_effective_rules();
+            if (
+                !empty($rules["applicable_for_all_services"]) &&
+                $rules["applicable_for_all_services"] === "yes"
+            ) {
+                $eligible = true;
+            } else {
+                $services =
+                    isset($rules["services"]) && is_array($rules["services"])
+                        ? array_map("absint", $rules["services"])
+                        : [];
+                $eligible =
+                    empty($services) || in_array($service_id, $services, true);
+            }
         }
-        $services = isset($rules["services"]) && is_array($rules["services"])
-            ? array_map("absint", $rules["services"])
-            : [];
-        if (empty($services)) {
-            return true;
-        }
-        return in_array(absint($service_id), $services, true);
+
+        /**
+         * Filters whether a package covers a service.
+         *
+         * @param bool                $eligible   Whether the service is eligible.
+         * @param int                 $service_id Service ID.
+         * @param WBK_Customer_Package $package    Customer package.
+         */
+        return (bool) apply_filters(
+            "wbk_package_is_service_eligible",
+            $eligible,
+            $service_id,
+            $this,
+        );
     }
 
     /**
@@ -342,6 +405,17 @@ class WBK_Customer_Package extends WBK_Model_Object
             "actor" => $actor,
             "reason" => "hold",
         ]);
+
+        /**
+         * Fires after package credits have been put on hold.
+         *
+         * @param int                  $package_id Customer package ID.
+         * @param int                  $credits    Credits held.
+         * @param int                  $booking_id Booking ID.
+         * @param string               $actor      Actor.
+         * @param WBK_Customer_Package $package    Customer package.
+         */
+        do_action("wbk_package_credits_held", $this->get_id(), $credits, absint($booking_id), $actor, $this);
         return true;
     }
 
@@ -366,6 +440,17 @@ class WBK_Customer_Package extends WBK_Model_Object
             "actor" => $actor,
             "reason" => "release_hold",
         ]);
+
+        /**
+         * Fires after held package credits have been released.
+         *
+         * @param int                  $package_id Customer package ID.
+         * @param int                  $credits    Credits released.
+         * @param int                  $booking_id Booking ID.
+         * @param string               $actor      Actor.
+         * @param WBK_Customer_Package $package    Customer package.
+         */
+        do_action("wbk_package_credits_hold_released", $this->get_id(), $credits, absint($booking_id), $actor, $this);
         return true;
     }
 
@@ -531,13 +616,28 @@ class WBK_Customer_Package extends WBK_Model_Object
         $source = isset($args["source"]) ? sanitize_text_field($args["source"]) : "purchase";
         $visits = $product->get_visit_count();
         $table = get_option("wbk_db_prefix", "") . "wbk_customer_packages";
+        $first_name = isset($args["first_name"])
+            ? sanitize_text_field($args["first_name"])
+            : (string) $user->user_firstname;
+        $last_name = isset($args["last_name"])
+            ? sanitize_text_field($args["last_name"])
+            : (string) $user->user_lastname;
+        $phone = isset($args["phone"])
+            ? sanitize_text_field($args["phone"])
+            : (string) get_user_meta($user_id, "billing_phone", true);
+        $email = isset($args["email"])
+            ? sanitize_email($args["email"])
+            : (string) $user->user_email;
 
         $inserted = $wpdb->insert(
             $table,
             [
                 "product_id" => absint($product->get_id()),
                 "user_id" => $user_id,
-                "email" => $user->user_email,
+                "email" => $email,
+                "first_name" => $first_name,
+                "last_name" => $last_name,
+                "phone" => $phone,
                 "name" => (string) $product->get("name"),
                 "total_credits" => $visits,
                 "remaining_credits" => $visits,
@@ -559,6 +659,9 @@ class WBK_Customer_Package extends WBK_Model_Object
             [
                 "%d",
                 "%d",
+                "%s",
+                "%s",
+                "%s",
                 "%s",
                 "%s",
                 "%d",
@@ -668,8 +771,26 @@ class WBK_Customer_Package extends WBK_Model_Object
      */
     public function to_public_array()
     {
-        $rules = $this->get_rules();
-        return [
+        $rules = $this->get_effective_rules();
+        $user = get_userdata(absint($this->get("user_id")));
+        $email = (string) $this->get("email");
+        if ($email === "" && $user) {
+            $email = (string) $user->user_email;
+        }
+        $first_name = (string) $this->get("first_name");
+        if ($first_name === "" && $user) {
+            $first_name = (string) $user->user_firstname;
+        }
+        $last_name = (string) $this->get("last_name");
+        if ($last_name === "" && $user) {
+            $last_name = (string) $user->user_lastname;
+        }
+        $phone = (string) $this->get("phone");
+        if ($phone === "" && $user) {
+            $phone = (string) get_user_meta($user->ID, "billing_phone", true);
+        }
+
+        $data = [
             "id" => absint($this->get_id()),
             "product_id" => absint($this->get("product_id")),
             "name" => (string) $this->get("name"),
@@ -680,6 +801,10 @@ class WBK_Customer_Package extends WBK_Model_Object
             "purchased_at" => absint($this->get("purchased_at")),
             "activated_at" => absint($this->get("activated_at")),
             "expires_at" => absint($this->get("expires_at")),
+            "first_name" => $first_name,
+            "last_name" => $last_name,
+            "email" => $email,
+            "phone" => $phone,
             "rules" => [
                 "applicable_for_all_services" =>
                     ($rules["applicable_for_all_services"] ?? "") === "yes",
@@ -691,6 +816,14 @@ class WBK_Customer_Package extends WBK_Model_Object
             ],
             "ledger" => $this->get_ledger(),
         ];
+
+        /**
+         * Filters the public customer package data.
+         *
+         * @param array                $data    Public package data.
+         * @param WBK_Customer_Package $package Customer package.
+         */
+        return apply_filters("wbk_customer_package_public_data", $data, $this);
     }
 
     /**

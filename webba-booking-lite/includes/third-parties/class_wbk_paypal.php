@@ -186,6 +186,14 @@ class WBK_PayPal {
                 // Mark bookings as paid
                 $booking_factory = new WBK_Booking_Factory();
                 $booking_factory->set_as_paid( $booking_ids, 'PayPal', $payment_details['total'] );
+                do_action(
+                    'wbk_after_paypal_execute',
+                    $booking_ids,
+                    $payment_details,
+                    $result,
+                    $payment_id,
+                    $payer_id
+                );
                 return true;
             }
             return false;

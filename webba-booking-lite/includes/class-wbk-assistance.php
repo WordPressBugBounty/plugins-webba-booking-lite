@@ -114,6 +114,46 @@ class WBK_Assistance
      */
     public static function apply_actions(array $actions, array $options = []): array
     {
+        /**
+         * Filters the assistance actions before they are applied.
+         *
+         * @param array $actions Actions to apply.
+         * @param array $options Apply options.
+         */
+        $filtered_actions = apply_filters("wbk_assistance_actions", $actions, $options);
+        if (is_array($filtered_actions)) {
+            $actions = $filtered_actions;
+        }
+
+        /**
+         * Fires before assistance actions are applied.
+         *
+         * @param array $actions Actions to apply.
+         * @param array $options Apply options.
+         */
+        do_action("wbk_assistance_before_apply", $actions, $options);
+
+        $result = self::apply_actions_guarded($actions, $options);
+
+        /**
+         * Fires after assistance actions were applied (successfully or not).
+         *
+         * @param array $result  Apply result.
+         * @param array $actions Applied actions.
+         * @param array $options Apply options.
+         */
+        do_action("wbk_assistance_after_apply", $result, $actions, $options);
+
+        return $result;
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $actions
+     * @param array<string, mixed> $options
+     * @return array{success: bool, results: array<int, array<string, mixed>>, errors: string[], refs: array<string, int>}
+     */
+    private static function apply_actions_guarded(array $actions, array $options = []): array
+    {
         self::$apply_phase = "started";
         self::debug_log("apply_actions started", [
             "code_version" => self::APPLY_CODE_VERSION,

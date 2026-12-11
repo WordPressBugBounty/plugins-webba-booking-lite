@@ -105,6 +105,8 @@ export const Stripe = ({ selectedMethod, onLoadingChange }: IStripeProps) => {
                             paymentMethod: selectedMethod,
                             stripeMode,
                             redirectUrl,
+                            successRedirectUrl:
+                                preset?.settings?.stripe_redirect_url,
                             submitStripePayment,
                             submitStripeSetup,
                         })

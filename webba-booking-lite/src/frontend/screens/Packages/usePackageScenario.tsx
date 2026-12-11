@@ -22,6 +22,7 @@ export const usePackageScenario = () => {
         paymentMethods,
         setPaymentMethod,
         stripeDetails,
+        setStripeDetails,
         setPurchasing,
         setPurchaseError,
         setPurchaseResult,
@@ -91,9 +92,12 @@ export const usePackageScenario = () => {
     }, [])
 
     const goBack = useCallback(() => {
+        // Drop Stripe intent state before leaving the payment step so Elements
+        // can unmount cleanly and the previous step can render immediately.
+        setStripeDetails(null)
         setCurrentIndex((prev) => Math.max(prev - 1, 0))
         jumpToTop()
-    }, [jumpToTop])
+    }, [jumpToTop, setStripeDetails])
 
     const purchasePackage = useCallback(async () => {
         if (!selectedProductId) {

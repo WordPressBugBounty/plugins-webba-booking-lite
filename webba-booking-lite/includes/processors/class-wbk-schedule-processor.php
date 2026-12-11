@@ -48,6 +48,7 @@ class WBK_Schedule_Processor
         foreach ($result as $item) {
             $this->locked_days[$item->service_id][] = $item->day;
         }
+        $this->locked_days = $this->filter_loaded_data("wbk_locked_days", $this->locked_days);
     }
 
     public function load_unlocked_days()
@@ -67,6 +68,7 @@ class WBK_Schedule_Processor
         foreach ($result as $item) {
             $this->unlocked_days[$item->service_id][] = $item->day;
         }
+        $this->unlocked_days = $this->filter_loaded_data("wbk_unlocked_days", $this->unlocked_days);
     }
 
     public function load_locked_timeslots()
@@ -83,6 +85,29 @@ class WBK_Schedule_Processor
             $service_id = (int) $item->service_id;
             $this->locked_time_slots[$service_id][] = (int) $item->time;
         }
+        $this->locked_time_slots = $this->filter_loaded_data(
+            "wbk_locked_time_slots",
+            $this->locked_time_slots,
+        );
+    }
+
+    /**
+     * Apply a filter to loaded data keyed by service ID, preserving null when nothing is loaded.
+     *
+     * @param string     $hook    Filter name.
+     * @param array|null $current Currently loaded data.
+     * @return array|null
+     */
+    protected function filter_loaded_data($hook, $current)
+    {
+        $filtered = apply_filters($hook, is_array($current) ? $current : []);
+        if (!is_array($filtered)) {
+            return $current;
+        }
+        if (empty($filtered) && !is_array($current)) {
+            return $current;
+        }
+        return $filtered;
     }
 
     public function get_time_slots_by_day(
@@ -93,6 +118,23 @@ class WBK_Schedule_Processor
         $preload_data = true,
         $staff_member_id = null
     ) {
+        /**
+         * Filters slot generation options before they are read.
+         *
+         * @param array|mixed $options         Slot generation options.
+         * @param int         $day             Day timestamp.
+         * @param int         $service_id      Service ID.
+         * @param int|null    $staff_member_id Staff member ID.
+         * @param int|null    $current_booking Booking ID being edited.
+         */
+        $options = apply_filters(
+            "wbk_slot_generation_options",
+            $options,
+            $day,
+            $service_id,
+            $staff_member_id,
+            $current_booking,
+        );
         if (isset($options["skip_gg_calendar"])) {
             $skip_gg_calendar = $options["skip_gg_calendar"];
         } else {
@@ -130,7 +172,13 @@ class WBK_Schedule_Processor
                 $offset = 0;
             }
         }
-        $night_hours_addon = get_option("wbk_night_hours", "0");
+        $night_hours_addon = apply_filters(
+            "wbk_night_hours",
+            get_option("wbk_night_hours", "0"),
+            $day,
+            $service_id,
+            $staff_member_id,
+        );
         if (trim($night_hours_addon) == "") {
             $night_hours_addon = 0;
         }
@@ -237,6 +285,17 @@ class WBK_Schedule_Processor
             $this->load_appointments_by_day($next_day, $service_id, $staff_member_id);
         }
 
+        $appointments_for_schedule = apply_filters(
+            "wbk_appointments_for_schedule",
+            $this->appointments,
+            $day,
+            $service_id,
+            $staff_member_id,
+        );
+        if (is_array($appointments_for_schedule)) {
+            $this->appointments = $appointments_for_schedule;
+        }
+
         // load data from connected caelndar
         if (!$skip_gg_calendar) {
             // load data from connected calendars
@@ -251,6 +310,16 @@ class WBK_Schedule_Processor
                 $calendar_ids,
                 $service,
             );
+            $connected_breakers = apply_filters(
+                "wbk_connected_calendar_breakers",
+                $this->connected_breakers,
+                $day,
+                $service_id,
+                $staff_member_id,
+            );
+            if (is_array($connected_breakers)) {
+                $this->connected_breakers = $connected_breakers;
+            }
 
             // load data from external ics file
             if (!$is_staff_member_flow && $service->get("extcalendar") != "") {
@@ -276,6 +345,16 @@ class WBK_Schedule_Processor
                         }
                     }
                 }
+            }
+            $ext_breakers = apply_filters(
+                "wbk_ext_calendar_breakers",
+                $this->ext_breakers,
+                $day,
+                $service_id,
+                $staff_member_id,
+            );
+            if (is_array($ext_breakers)) {
+                $this->ext_breakers = $ext_breakers;
             }
         }
 
@@ -354,6 +433,17 @@ class WBK_Schedule_Processor
         }
         // special business hours end
 
+        $intervals = apply_filters(
+            "wbk_business_hours_intervals",
+            $intervals,
+            $day,
+            $service_id,
+            $staff_member_id,
+        );
+        if (!is_array($intervals)) {
+            $intervals = [];
+        }
+
         $min_quantity = $service->get_min_quantity();
 
         if (WBK_Feature_Gate::have_required_plan("premium", "only_old_users")) {
@@ -365,11 +455,39 @@ class WBK_Schedule_Processor
         if (trim($wbk_allow_book_days_in_advance) == "") {
             $wbk_allow_book_days_in_advance = "0";
         }
-        $wbk_allow_ongoing_time_slot = get_option("wbk_allow_ongoing_time_slot", "disallow");
+        $wbk_allow_book_days_in_advance = apply_filters(
+            "wbk_max_advance_booking",
+            $wbk_allow_book_days_in_advance,
+            $service_id,
+            $staff_member_id,
+        );
+        $wbk_allow_ongoing_time_slot = apply_filters(
+            "wbk_allow_ongoing_time_slot",
+            get_option("wbk_allow_ongoing_time_slot", "disallow"),
+            $day,
+            $service_id,
+            $staff_member_id,
+            $current_booking,
+        );
         $wbk_allow_cross_midnight = get_option("wbk_allow_cross_midnight", "");
 
+        $unlocked_for_service = [];
+        if (
+            isset($this->unlocked_days[$service_id]) &&
+            is_array($this->unlocked_days[$service_id])
+        ) {
+            $unlocked_for_service = array_map("intval", $this->unlocked_days[$service_id]);
+        }
+        // A disabled weekday still stores its ranges as inactive. Use those
+        // ranges only when this exact service date was unlocked manually.
+        $use_closed_intervals =
+            !$is_staff_member_flow &&
+            !$working &&
+            in_array((int) $day, $unlocked_for_service, true);
+
         foreach ($intervals as $interval) {
-            if ($working && $interval->status != "active") {
+            $interval_is_closed = !isset($interval->status) || $interval->status != "active";
+            if ($interval_is_closed && !$use_closed_intervals) {
                 continue;
             }
 
@@ -469,6 +587,20 @@ class WBK_Schedule_Processor
                 $slot->set_free_places($free_places);
                 $slot->set_status($status);
 
+                $include_time_slot = apply_filters(
+                    "wbk_include_time_slot",
+                    true,
+                    $time,
+                    $temp,
+                    $service_id,
+                    $day,
+                    $slot,
+                    $staff_member_id,
+                );
+                if (!$include_time_slot) {
+                    continue;
+                }
+
                 $timeslots[] = $slot;
             }
         }
@@ -523,6 +655,14 @@ class WBK_Schedule_Processor
             }
         }
 
+        $connected_service_ids = apply_filters(
+            "wbk_connected_services",
+            $connected_service_ids,
+            $service_id,
+        );
+        /**
+         * @deprecated Use wbk_connected_services instead.
+         */
         $connected_service_ids = apply_filters(
             "webba_connected_services",
             $connected_service_ids,
@@ -900,6 +1040,18 @@ class WBK_Schedule_Processor
             }
         }
 
+        $timeslots = apply_filters(
+            "wbk_get_time_slots_by_day",
+            $timeslots,
+            $day,
+            $service_id,
+            $options,
+            $staff_member_id,
+            $current_booking,
+        );
+        /**
+         * @deprecated Use wbk_get_time_slots_by_day instead.
+         */
         $timeslots = apply_filters("get_time_slots_by_day", $timeslots, $day, $service_id);
 
         $this->timeslots = $timeslots;
@@ -909,6 +1061,12 @@ class WBK_Schedule_Processor
     // get day status working / not working
     // 1 - working, 0 - weekend or out of availability date range, 2 - limit reached
     public function get_day_status($day, $service_id, $staff_member_id = null)
+    {
+        $status = $this->resolve_day_status($day, $service_id, $staff_member_id);
+        return apply_filters("wbk_day_status", $status, $day, $service_id, $staff_member_id);
+    }
+
+    protected function resolve_day_status($day, $service_id, $staff_member_id = null)
     {
         $service_id = (int) $service_id;
         $service = new WBK_Service($service_id);
@@ -953,7 +1111,7 @@ class WBK_Schedule_Processor
                 return 2;
             }
         }
-        if ($this->is_holyday($day) === true) {
+        if ($this->is_holyday($day, $service_id) === true) {
             return 0;
         }
         // check locked / unlocked arrays
@@ -985,14 +1143,14 @@ class WBK_Schedule_Processor
             return 0;
         }
     }
-    public function is_holyday($day)
+    public function is_holyday($day, $service_id = null)
     {
         $holydays = get_option("wbk_holydays");
         $arr = explode(",", $holydays);
         foreach ($arr as $item) {
             $holyday = strtotime($item);
             if ($holyday == $day) {
-                return apply_filters("wbk_check_holiday", true);
+                return apply_filters("wbk_check_holiday", true, $day, $service_id);
             }
             if (get_option("wbk_recurring_holidays", "") == "true") {
                 $holyday_m = date("m", $holyday);
@@ -1001,11 +1159,11 @@ class WBK_Schedule_Processor
                 $current_y = date("y", $day);
                 $holyday = strtotime($holyday_m . "/" . $holyday_d . "/" . $current_y);
                 if ($holyday == $day) {
-                    return apply_filters("wbk_check_holiday", true);
+                    return apply_filters("wbk_check_holiday", true, $day, $service_id);
                 }
             }
         }
-        return apply_filters("wbk_check_holiday", false);
+        return apply_filters("wbk_check_holiday", false, $day, $service_id);
     }
 
     public function load_connected_events_in_range($start, $end, $service)
@@ -1146,6 +1304,18 @@ class WBK_Schedule_Processor
     }
 
     public function is_working_day($day, $service_id, $staff_member_id = null)
+    {
+        $is_working = $this->resolve_is_working_day($day, $service_id, $staff_member_id);
+        return apply_filters(
+            "wbk_is_working_day",
+            $is_working,
+            $day,
+            $service_id,
+            $staff_member_id,
+        );
+    }
+
+    protected function resolve_is_working_day($day, $service_id, $staff_member_id = null)
     {
         $service_id = (int) $service_id;
         $has_staff_member = !is_null($staff_member_id) && is_numeric($staff_member_id);
@@ -1458,5 +1628,375 @@ class WBK_Schedule_Processor
             return $this->locked_time_slots[$service_id];
         }
         return [];
+    }
+
+    /**
+     * Whether a custom start/end range is bookable for a service.
+     *
+     * @param int        $day
+     * @param int        $service_id
+     * @param int        $start Unix start timestamp.
+     * @param int        $end Unix end timestamp (exclusive of buffer).
+     * @param array      $options Same options as get_time_slots_by_day.
+     * @param int|null   $staff_member_id
+     * @param int        $quantity Places requested.
+     * @return bool
+     */
+    public function is_range_available(
+        $day,
+        $service_id,
+        $start,
+        $end,
+        $options = [],
+        $staff_member_id = null,
+        $quantity = 1,
+        $reload_day = true
+    ) {
+        $service = new WBK_Service($service_id);
+        if (!$service->is_loaded()) {
+            return false;
+        }
+
+        $start = (int) $start;
+        $end = (int) $end;
+        $quantity = max(1, (int) $quantity);
+        $day = (int) $day;
+
+        if ($end <= $start) {
+            return false;
+        }
+
+        $duration_minutes = (int) (($end - $start) / 60);
+        $min_duration = (int) $service->get_duration();
+        if ($duration_minutes < $min_duration) {
+            return false;
+        }
+
+        $step_minutes = (int) $service->get_step();
+        if ($step_minutes <= 0) {
+            $step_minutes = $min_duration > 0 ? $min_duration : 15;
+        }
+        $step = $step_minutes * 60;
+
+        // Duration must align to the step grid (start/end both on the same step sequence).
+        if ($step > 0 && (($end - $start) % $step) !== 0) {
+            return false;
+        }
+
+        if (!$this->is_range_inside_business_hours($day, $service_id, $start, $end, $staff_member_id)) {
+            return false;
+        }
+
+        if ($reload_day) {
+            $slot_options = array_merge(
+                [
+                    "skip_gg_calendar" => false,
+                    "ignore_preparation" => true,
+                    "calculate_availability" => true,
+                ],
+                is_array($options) ? $options : [],
+            );
+
+            // Load breakers / locked slots via the existing day pipeline.
+            $this->get_time_slots_by_day(
+                $day,
+                $service_id,
+                $slot_options,
+                null,
+                true,
+                $staff_member_id,
+            );
+        }
+
+        $buffer = (int) $service->get_interval_between() * 60;
+        $range_end_with_buffer = $end + $buffer;
+
+        foreach ($this->breakers as $breaker) {
+            if (
+                WBK_Time_Math_Utils::check_range_intersect(
+                    $start,
+                    $range_end_with_buffer,
+                    $breaker->getStart(),
+                    $breaker->getEnd(),
+                )
+            ) {
+                return false;
+            }
+        }
+
+        $lock_external =
+            $service->get_quantity() == 1 ||
+            get_option("wbk_gg_2way_group", "lock") == "lock";
+        if ($lock_external) {
+            foreach ($this->connected_breakers as $breaker) {
+                if (
+                    WBK_Time_Math_Utils::check_range_intersect(
+                        $start,
+                        $range_end_with_buffer,
+                        $breaker->getStart(),
+                        $breaker->getEnd(),
+                    )
+                ) {
+                    return false;
+                }
+            }
+        }
+
+        $lock_ext =
+            $service->get_quantity() == 1 ||
+            $service->get("extcalendar_group_mode") == "lock";
+        if ($lock_ext) {
+            foreach ($this->ext_breakers as $breaker) {
+                if (
+                    WBK_Time_Math_Utils::check_range_intersect(
+                        $start,
+                        $range_end_with_buffer,
+                        $breaker->getStart(),
+                        $breaker->getEnd(),
+                    )
+                ) {
+                    return false;
+                }
+            }
+        }
+
+        $locked = $this->get_locked_time_slots($service_id);
+        foreach ($locked as $locked_time) {
+            if ($locked_time >= $start && $locked_time < $end) {
+                return false;
+            }
+        }
+
+        if ($service->get_quantity() == 1) {
+            return true;
+        }
+
+        // Group capacity: ensure overlapping bookings leave enough places.
+        $used = 0;
+        $booking_ids = WBK_Model_Utils::get_booking_ids_by_day_service($day, $service_id);
+        foreach ($booking_ids as $booking_id) {
+            $booking = new WBK_Booking($booking_id);
+            if (!$booking->is_loaded()) {
+                continue;
+            }
+            if (
+                !is_null($staff_member_id) &&
+                is_numeric($staff_member_id) &&
+                (int) $booking->get("staff_member_id") !== (int) $staff_member_id
+            ) {
+                continue;
+            }
+            if (
+                WBK_Time_Math_Utils::check_range_intersect(
+                    $start,
+                    $end,
+                    $booking->get_start(),
+                    $booking->get_end(),
+                )
+            ) {
+                $used += (int) $booking->get_quantity();
+            }
+        }
+
+        return $used + $quantity <= (int) $service->get_quantity($start);
+    }
+
+    /**
+     * Valid start times and end times for start/end selection on a day.
+     *
+     * @param int      $day
+     * @param int      $service_id
+     * @param array    $options
+     * @param int|null $staff_member_id
+     * @param int|null $selected_start When set, only compute ends for this start.
+     * @return array{starts: int[], ends: int[]}
+     */
+    public function get_time_range_options_by_day(
+        $day,
+        $service_id,
+        $options = [],
+        $staff_member_id = null,
+        $selected_start = null
+    ) {
+        $service = new WBK_Service($service_id);
+        if (!$service->is_loaded()) {
+            return ["starts" => [], "ends" => []];
+        }
+
+        $min_duration = (int) $service->get_duration() * 60;
+        $step_minutes = (int) $service->get_step();
+        if ($step_minutes <= 0) {
+            $step_minutes = (int) $service->get_duration();
+        }
+        if ($step_minutes <= 0) {
+            $step_minutes = 15;
+        }
+        $step = $step_minutes * 60;
+
+        $slot_options = array_merge(
+            [
+                "skip_gg_calendar" => false,
+                "ignore_preparation" => false,
+                "calculate_availability" => true,
+            ],
+            is_array($options) ? $options : [],
+        );
+
+        $timeslots = $this->get_time_slots_by_day(
+            $day,
+            $service_id,
+            $slot_options,
+            null,
+            true,
+            $staff_member_id,
+        );
+
+        $starts = [];
+        if (!is_array($timeslots)) {
+            $timeslots = [];
+        }
+        foreach ($timeslots as $slot) {
+            if (
+                (is_array($slot->get_status()) || (int) $slot->get_status() === 0) &&
+                $slot->get_free_places() >= $slot->get_min_quantity()
+            ) {
+                $starts[] = (int) $slot->get_start();
+            }
+        }
+        $starts = array_values(array_unique($starts));
+        sort($starts);
+
+        $ends = [];
+        if ($selected_start !== null) {
+            $selected_start = (int) $selected_start;
+            if (!in_array($selected_start, $starts, true)) {
+                return ["starts" => $starts, "ends" => []];
+            }
+
+            $intervals = $this->get_business_hours_intervals_by_dow(
+                date("N", $day),
+                $service_id,
+                $staff_member_id,
+            );
+            $exception_intervals = WBK_Availability_Exceptions_Utils::resolve_day_exception(
+                $service,
+                $day,
+                $staff_member_id,
+            );
+            if ($exception_intervals !== null) {
+                $intervals = $exception_intervals;
+            }
+
+            $interval_end = null;
+            foreach ($intervals as $interval) {
+                if (!isset($interval->status) || $interval->status != "active") {
+                    continue;
+                }
+                $int_start = WBK_Time_Math_Utils::adjust_times(
+                    $day,
+                    $interval->start,
+                    get_option("wbk_timezone", "UTC"),
+                );
+                $int_end = WBK_Time_Math_Utils::adjust_times(
+                    $day,
+                    $interval->end,
+                    get_option("wbk_timezone", "UTC"),
+                );
+                if ($selected_start >= $int_start && $selected_start < $int_end) {
+                    $interval_end = $int_end;
+                    break;
+                }
+            }
+            if ($interval_end === null) {
+                return ["starts" => $starts, "ends" => []];
+            }
+
+            $candidate = WBK_Time_Math_Utils::adjust_times(
+                $selected_start,
+                $min_duration,
+                get_option("wbk_timezone", "UTC"),
+                true,
+            );
+            while ($candidate <= $interval_end) {
+                if (
+                    $this->is_range_available(
+                        $day,
+                        $service_id,
+                        $selected_start,
+                        $candidate,
+                        array_merge($slot_options, ["ignore_preparation" => true]),
+                        $staff_member_id,
+                        1,
+                        false,
+                    )
+                ) {
+                    $ends[] = $candidate;
+                } else {
+                    // Once blocked, longer ends on the same start are also blocked.
+                    break;
+                }
+                $candidate = WBK_Time_Math_Utils::adjust_times(
+                    $candidate,
+                    $step,
+                    get_option("wbk_timezone", "UTC"),
+                    true,
+                );
+            }
+        }
+
+        return ["starts" => $starts, "ends" => $ends];
+    }
+
+    /**
+     * Ensure [start, end] sits inside a single active business-hours interval.
+     *
+     * @param int      $day
+     * @param int      $service_id
+     * @param int      $start
+     * @param int      $end
+     * @param int|null $staff_member_id
+     * @return bool
+     */
+    protected function is_range_inside_business_hours(
+        $day,
+        $service_id,
+        $start,
+        $end,
+        $staff_member_id = null
+    ) {
+        $service = new WBK_Service($service_id);
+        $intervals = $this->get_business_hours_intervals_by_dow(
+            date("N", $day),
+            $service_id,
+            $staff_member_id,
+        );
+        $exception_intervals = WBK_Availability_Exceptions_Utils::resolve_day_exception(
+            $service,
+            $day,
+            $staff_member_id,
+        );
+        if ($exception_intervals !== null) {
+            $intervals = $exception_intervals;
+        }
+
+        foreach ($intervals as $interval) {
+            if (!isset($interval->status) || $interval->status != "active") {
+                continue;
+            }
+            $int_start = WBK_Time_Math_Utils::adjust_times(
+                $day,
+                $interval->start,
+                get_option("wbk_timezone", "UTC"),
+            );
+            $int_end = WBK_Time_Math_Utils::adjust_times(
+                $day,
+                $interval->end,
+                get_option("wbk_timezone", "UTC"),
+            );
+            if ($start >= $int_start && $end <= $int_end) {
+                return true;
+            }
+        }
+        return false;
     }
 }

@@ -86,6 +86,15 @@ class WBK_Icloud_Calendar_Processor extends WBK_Connected_Calendar_Processor {
     }
 
     /**
+     * Provider slug passed to calendar hooks.
+     *
+     * @return string
+     */
+    protected function get_event_provider_slug() {
+        return "icloud";
+    }
+
+    /**
      * Create event on the destination calendar (export).
      *
      * @param int    $timestamp
@@ -342,7 +351,9 @@ class WBK_Icloud_Calendar_Processor extends WBK_Connected_Calendar_Processor {
             // If-None-Match: * for create
         }
         $location = "";
-        if ( !empty( $event_data["service"] ) && $event_data["service"] instanceof WBK_Service ) {
+        if ( isset( $event_data["location"] ) ) {
+            $location = (string) $event_data["location"];
+        } elseif ( !empty( $event_data["service"] ) && $event_data["service"] instanceof WBK_Service ) {
             $location = (string) $event_data["service"]->get( "address" );
         }
         $ical = WBK_Caldav_Event::serialize_event(

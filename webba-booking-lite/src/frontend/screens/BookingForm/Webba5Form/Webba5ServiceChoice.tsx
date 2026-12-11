@@ -1,6 +1,9 @@
 import { __ } from '@wordpress/i18n'
 import { useWording } from '../../../hooks/useWording'
+import { useBookingContext } from '../../../providers/BookingFormProvider/BookingFormProvider'
 import { IUnitAttendees } from '../../../components/Services/types'
+import { Button } from '../../../components/Button/Button'
+import { serviceHasPurchasablePackage } from '../../Packages/utils'
 import { Webba5ServiceCard } from './Webba5ServiceCard'
 import { Webba5Counter } from './Webba5Counter'
 import { IWebba5ServiceChoiceProps } from './types'
@@ -16,6 +19,17 @@ export const Webba5ServiceChoice = ({
     onSelect,
 }: IWebba5ServiceChoiceProps) => {
     const wording = useWording()
+    const {
+        preset,
+        packageProducts,
+        openPackagePurchase,
+        forcePackageRedemption,
+    } = useBookingContext()
+    const showPurchasePackage =
+        !forcePackageRedemption &&
+        bookingMode === 'services' &&
+        !!preset?.settings?.packages_enabled &&
+        serviceHasPurchasablePackage(item.id, packageProducts)
     const minQuantity = Math.max(1, Number(item.min_quantity) || 1)
     const maxQuantity = Math.max(minQuantity, Number(item.max_quantity) || 1)
     const quantity = Math.min(
@@ -71,6 +85,21 @@ export const Webba5ServiceChoice = ({
             description={item.description}
             selected={!!item.selected}
             onSelect={onSelect}
+            footer={
+                showPurchasePackage ? (
+                    <div className="wbk_webba5_form__package-actions">
+                        <Button
+                            type="secondary"
+                            classes="wbk_webba5_form__purchase-package-button"
+                            onClick={() =>
+                                openPackagePurchase(Number(item.id))
+                            }
+                        >
+                            {__('Purchase package', 'webba-booking-lite')}
+                        </Button>
+                    </div>
+                ) : null
+            }
         >
             {bookingMode === 'services' && maxQuantity > minQuantity && (
                 <label className="wbk_webba5_form__quantity">

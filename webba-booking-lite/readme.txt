@@ -4,7 +4,7 @@ Donate link: https://webba-booking.com/
 Tags: appointment, appointments, booking, booking calendar, reservation
 Requires at least: 5.6
 Tested up to: 7.1
-Stable tag: 6.5.9
+Stable tag: 6.5.11
 Requires PHP: 7.4
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
@@ -336,6 +336,23 @@ Visit the WordPress.org [Webba Booking support forum](https://wordpress.org/supp
 You can report security bugs through the Patchstack Vulnerability Disclosure Program. The Patchstack team helps validate, triage and handle security vulnerabilities. [Report a security vulnerability](https://patchstack.com/database/vdp/webba-booking-lite).
 
 == Changelog ==
+
+10/12/2026
+
+6.5.11
+
+- Improvement: time range selection mode
+- Improvement: advanced tools for developers
+- Improvement: data backup and migration
+- Bug fix: redirect to page on successful Stripe payment
+- Bug fix: wrong availability on admin booking
+- Bug fix: other minor fixes and visual improvements
+
+01/12/2026
+
+6.5.10
+
+- Improvement: updated package flow for more efficient usage
 
 24/11/2026
 

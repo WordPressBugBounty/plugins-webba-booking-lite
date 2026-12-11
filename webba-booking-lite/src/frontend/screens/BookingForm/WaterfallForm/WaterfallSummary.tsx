@@ -16,6 +16,7 @@ export const WaterfallSummary = () => {
         depositTotal,
         hasSummaryAmounts,
         hideAllPrices,
+        hasSelectedTimeslot,
         amountData,
         priceFormat,
         wording,
@@ -78,10 +79,12 @@ export const WaterfallSummary = () => {
                         </span>
                         <strong>{totalFormatted}</strong>
                     </div>
-                    <p className="wbk_waterfall_form__summary-subline">
-                        {wording.tax_included ||
-                            __('Tax incl.', 'webba-booking-lite')}
-                    </p>
+                    {hasSelectedTimeslot && (
+                        <p className="wbk_waterfall_form__summary-subline">
+                            {wording.tax_included ||
+                                __('Tax incl.', 'webba-booking-lite')}
+                        </p>
+                    )}
                     {hasSummaryAmounts && (
                         <div className="wbk_waterfall_form__summary-toggle">
                             <button

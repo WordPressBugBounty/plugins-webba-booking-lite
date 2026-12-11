@@ -59,6 +59,18 @@ class WBK_Ical
                 $description,
                 $booking_id
             );
+            $title = apply_filters(
+                'wbk_ical_event_title',
+                $title,
+                $booking_id,
+                $type
+            );
+            $description = apply_filters(
+                'wbk_ical_event_description',
+                $description,
+                $booking_id,
+                $type
+            );
 
             $event = new Event();
 
@@ -99,16 +111,28 @@ class WBK_Ical
 
             date_default_timezone_set($prev_time_zone);
 
+            $organizer = apply_filters(
+                'wbk_ical_organizer',
+                new Organizer(
+                    new EmailAddress($booking->get('email')),
+                    $booking->get_name()
+                ),
+                $booking,
+                $type
+            );
+
             $event
                 ->setSummary($title)
                 ->setDescription($description)
-                ->setOrganizer(
-                    new Organizer(
-                        new EmailAddress($booking->get('email')),
-                        $booking->get_name()
-                    )
-                )
                 ->setOccurrence(new TimeSpan($start_date, $end_date));
+            if ($organizer instanceof Organizer) {
+                $event->setOrganizer($organizer);
+            }
+
+            $event = apply_filters('wbk_ical_event', $event, $booking, $type);
+            if (!($event instanceof Event)) {
+                continue;
+            }
             $events[] = $event;
         }
 
@@ -152,7 +176,14 @@ class WBK_Ical
                 '.ics';
         }
 
-        file_put_contents($path . $filename, $calendarComponent);
+        $ics_content = apply_filters(
+            'wbk_ical_content',
+            (string) $calendarComponent,
+            $booking_ids,
+            $type
+        );
+
+        file_put_contents($path . $filename, $ics_content);
 
         if ($downloadable) {
             return $ical_url . '/' . basename($filename);

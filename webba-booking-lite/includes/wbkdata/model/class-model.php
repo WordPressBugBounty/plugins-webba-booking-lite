@@ -792,7 +792,13 @@ class Model
         ) {
             return [false, null];
         }
-        do_action("wbkdata_on_after_item_updated", $model_name, $this->model_name, $id);
+        do_action(
+            "wbkdata_on_after_item_updated",
+            $model_name,
+            $this->model_name,
+            $id,
+            $validation["valid_fields"],
+        );
         return [true, "data" => $validation["valid_fields"]];
     }
     public function get_item($id, $output = OBJECT)

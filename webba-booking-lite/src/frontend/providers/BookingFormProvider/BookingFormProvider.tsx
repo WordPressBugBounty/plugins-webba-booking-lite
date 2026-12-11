@@ -12,6 +12,7 @@ import {
     IBookingFormProviderProps,
 } from './types'
 import { useDispatch, useSelect } from '@wordpress/data'
+import apiFetch from '@wordpress/api-fetch'
 import { store, store_name } from '../../../store/frontend'
 import {
     IServiceProps,
@@ -22,6 +23,7 @@ import { IExtraProps as IExtraStateProps } from '../../components/Extras/types'
 import { IFormData } from '../../screens/BookingForm/types'
 import { ICategory } from '../../components/Categories/types'
 import { IFieldConfig } from '../../components/Form/types'
+import { PackageProduct } from '../../screens/Packages/PackagePurchaseContext'
 import { constructFormData } from './utils'
 import { generateColorShades } from '../../lib/colorShades'
 
@@ -48,6 +50,8 @@ export const BookingFormProvider = ({
     attrHideCategory,
     preset: customPreset,
     disableCustomScroll = false,
+    forcePackageRedemption = false,
+    openedFromDashboard = false,
     children,
 }: PropsWithChildren<IBookingFormProviderProps>) => {
     const { fetchBookingAmounts } = useDispatch(store_name)
@@ -904,6 +908,49 @@ export const BookingFormProvider = ({
         }))
     }, [timezoneData, settings?.timezone_picker_enabled, settings?.timezone])
 
+    const [packageProducts, setPackageProducts] = useState<PackageProduct[]>(
+        []
+    )
+    const [packagePurchaseServiceId, setPackagePurchaseServiceId] = useState<
+        number | null
+    >(null)
+
+    const openPackagePurchase = useCallback((serviceId: number) => {
+        setPackagePurchaseServiceId(serviceId)
+    }, [])
+
+    const closePackagePurchase = useCallback(() => {
+        setPackagePurchaseServiceId(null)
+    }, [])
+
+    useEffect(() => {
+        if (!preset?.settings?.packages_enabled) {
+            setPackageProducts([])
+            return
+        }
+
+        let cancelled = false
+        const loadProducts = async () => {
+            try {
+                const response: any = await apiFetch({
+                    path: '/wbk/v2/get-package-products/',
+                })
+                if (!cancelled) {
+                    setPackageProducts(response?.products || [])
+                }
+            } catch {
+                if (!cancelled) {
+                    setPackageProducts([])
+                }
+            }
+        }
+        loadProducts()
+
+        return () => {
+            cancelled = true
+        }
+    }, [preset?.settings?.packages_enabled])
+
     return (
         <BookingContext.Provider
             value={{
@@ -915,6 +962,12 @@ export const BookingFormProvider = ({
                 setFields,
                 onLocationSelect,
                 onStaffSelect,
+                packageProducts,
+                packagePurchaseServiceId,
+                openPackagePurchase,
+                closePackagePurchase,
+                forcePackageRedemption,
+                openedFromDashboard,
                 disableCustomScroll,
                 attrService,
                 attrCategory,

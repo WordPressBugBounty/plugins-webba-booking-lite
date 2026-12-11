@@ -260,6 +260,12 @@
     }
 }
 
+.wbk_thank_you__dashboard-return {
+    display: flex;
+    justify-content: center;
+    margin-top: 24px;
+}
+
 // Red semi-transparent background for cancel icon
 .wbk_cancel_icon_bg {
     background: rgba(220, 38, 38, 0.12); // red-600 with 12% opacity

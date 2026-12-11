@@ -22,6 +22,7 @@ export const useScenario = (scenarios: IScenario[]) => {
         squareObj,
         amountData,
         loading,
+        forcePackageRedemption,
     } = useBookingContext()
     const wording = useWording()
     const filteredScenarios = useMemo(
@@ -30,7 +31,15 @@ export const useScenario = (scenarios: IScenario[]) => {
                 if (isVisible === undefined) return true
                 return isVisible()
             }),
-        [scenarios, paymentMethods, services, units, bookingMode, preset]
+        [
+            scenarios,
+            paymentMethods,
+            services,
+            units,
+            bookingMode,
+            preset,
+            forcePackageRedemption,
+        ]
     )
 
     // Always keep the latest filteredScenarios in a ref
@@ -282,6 +291,7 @@ export const useScenario = (scenarios: IScenario[]) => {
                         },
                     },
                     redirectUrl,
+                    successRedirectUrl: preset?.settings?.stripe_redirect_url,
                     submitStripePayment,
                     submitStripeSetup,
                 })

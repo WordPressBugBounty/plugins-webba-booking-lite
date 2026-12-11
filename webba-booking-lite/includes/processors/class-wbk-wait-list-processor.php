@@ -32,14 +32,14 @@ class WBK_Wait_List_Processor
     {
         $service = new WBK_Service($service_id);
         if (!$service->is_loaded()) {
-            return false;
+            $enabled = false;
+        } elseif ($service->get("override_wait_list") === "yes") {
+            $enabled = $service->get("wait_list_enabled") === "yes";
+        } else {
+            $enabled = get_option("wbk_wait_list_enabled", "") === "yes";
         }
 
-        if ($service->get("override_wait_list") === "yes") {
-            return $service->get("wait_list_enabled") === "yes";
-        }
-
-        return get_option("wbk_wait_list_enabled", "") === "yes";
+        return (bool) apply_filters("wbk_wait_list_enabled_for_service", $enabled, $service_id);
     }
 
     /**
@@ -134,6 +134,18 @@ class WBK_Wait_List_Processor
             }
 
             $max_per_slot = max(1, absint($service->get_wait_list_max_per_slot()));
+            $max_per_slot = max(
+                1,
+                absint(
+                    apply_filters(
+                        "wbk_wait_list_max_per_slot",
+                        $max_per_slot,
+                        $service_id,
+                        $time,
+                        $staff_member_id,
+                    ),
+                ),
+            );
             $slot_count = self::count_pending_for_slot($service_id, $time, $staff_member_id);
             if ($slot_count >= $max_per_slot) {
                 return new WP_Error(
@@ -144,6 +156,17 @@ class WBK_Wait_List_Processor
             }
 
             $max_per_email = max(1, absint($service->get_wait_list_max_per_email()));
+            $max_per_email = max(
+                1,
+                absint(
+                    apply_filters(
+                        "wbk_wait_list_max_per_email",
+                        $max_per_email,
+                        $service_id,
+                        $email,
+                    ),
+                ),
+            );
             $email_count = (int) $wpdb->get_var(
                 $wpdb->prepare(
                     "SELECT COUNT(*) FROM {$table} WHERE email = %s AND status = %s",
@@ -156,6 +179,36 @@ class WBK_Wait_List_Processor
                     "wait_list_email_limit",
                     __("You have reached the maximum number of wait-list subscriptions.", "webba-booking-lite"),
                     ["status" => 400],
+                );
+            }
+
+            $subscription = [
+                "service_id" => $service_id,
+                "day" => $day,
+                "time" => $time,
+                "staff_member_id" => $staff_member_id,
+                "email" => $email,
+                "name" => $name,
+                "quantity" => $quantity,
+            ];
+
+            /**
+             * Filters whether a wait-list subscription may be created.
+             * Return false or a WP_Error to block it.
+             *
+             * @param bool|WP_Error $allowed      Whether the subscription is allowed.
+             * @param array         $subscription Sanitized subscription data.
+             * @param array         $data         Raw subscribe payload.
+             */
+            $allowed = apply_filters("wbk_wait_list_before_subscribe", true, $subscription, $data);
+            if (is_wp_error($allowed)) {
+                return $allowed;
+            }
+            if ($allowed === false) {
+                return new WP_Error(
+                    "wait_list_disabled",
+                    __("Wait list is not available for this service.", "webba-booking-lite"),
+                    ["status" => 403],
                 );
             }
 
@@ -185,8 +238,11 @@ class WBK_Wait_List_Processor
                 );
             }
 
+            $subscription_id = (int) $wpdb->insert_id;
+            do_action("wbk_wait_list_subscribed", $subscription_id, $subscription, $token);
+
             return [
-                "id" => (int) $wpdb->insert_id,
+                "id" => $subscription_id,
                 "token" => $token,
                 "status" => self::STATUS_PENDING,
                 "already_subscribed" => false,
@@ -214,6 +270,9 @@ class WBK_Wait_List_Processor
             if ($token === "") {
                 return false;
             }
+            if (!apply_filters("wbk_wait_list_before_unsubscribe", true, $token)) {
+                return false;
+            }
             $updated = $wpdb->update(
                 self::table_name(),
                 [
@@ -226,7 +285,9 @@ class WBK_Wait_List_Processor
                 ["%s"],
                 ["%s", "%s"],
             );
-            return $updated !== false && $updated > 0;
+            $unsubscribed = $updated !== false && $updated > 0;
+            do_action("wbk_wait_list_unsubscribed", $token, $unsubscribed);
+            return $unsubscribed;
         }
 
         return false;
@@ -368,8 +429,12 @@ class WBK_Wait_List_Processor
             }
     
             foreach ($entries as $entry) {
+                if (!apply_filters("wbk_wait_list_before_notify", true, $entry, $service_id, $time)) {
+                    continue;
+                }
                 if (self::send_available_email($entry)) {
                     self::mark_notified((int) $entry->id);
+                    do_action("wbk_wait_list_notified", $entry, $service_id, $time);
                 }
             }
         }
@@ -414,6 +479,31 @@ class WBK_Wait_List_Processor
      */
     public static function get_free_places(int $service_id, int $time, $staff_member_id = null): int
     {
+        $free_places = self::calculate_free_places($service_id, $time, $staff_member_id);
+
+        return max(
+            0,
+            (int) apply_filters(
+                "wbk_wait_list_free_places",
+                $free_places,
+                $service_id,
+                $time,
+                $staff_member_id,
+            ),
+        );
+    }
+
+    /**
+     * @param int      $service_id
+     * @param int      $time
+     * @param int|null $staff_member_id
+     * @return int
+     */
+    private static function calculate_free_places(
+        int $service_id,
+        int $time,
+        $staff_member_id = null
+    ): int {
         if (wbk_fs()->is__premium_only() && wbk_fs()->can_use_premium_code()) {
             date_default_timezone_set(get_option("wbk_timezone", "UTC"));
             $day = strtotime("today", $time);
@@ -735,6 +825,23 @@ class WBK_Wait_List_Processor
                 ">",
             ];
     
+            $mail = apply_filters(
+                "wbk_wait_list_notify_email",
+                [
+                    "to" => $email,
+                    "subject" => $subject,
+                    "message" => $message,
+                    "headers" => $headers,
+                ],
+                $entry,
+            );
+            if (is_array($mail)) {
+                $email = isset($mail["to"]) ? $mail["to"] : $email;
+                $subject = isset($mail["subject"]) ? $mail["subject"] : $subject;
+                $message = isset($mail["message"]) ? $mail["message"] : $message;
+                $headers = isset($mail["headers"]) ? $mail["headers"] : $headers;
+            }
+
             add_filter("wp_mail_content_type", "wbk_wp_mail_content_type");
             $sent = wp_mail($email, $subject, $message, $headers);
             remove_filter("wp_mail_content_type", "wbk_wp_mail_content_type");

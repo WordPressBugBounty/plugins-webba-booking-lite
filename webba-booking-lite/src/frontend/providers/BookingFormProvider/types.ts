@@ -5,6 +5,7 @@ import { IPaymentMethod } from '../../components/PaymentSelector/types'
 import { IServiceProps, IUnitProps } from '../../components/Services/types'
 import { IStripeObj } from '../../screens/BookingForm/PaymentHandler/payments/Stripe/types'
 import { ISquareObj } from '../../screens/BookingForm/PaymentHandler/payments/Square/types'
+import { PackageProduct } from '../../screens/Packages/PackagePurchaseContext'
 import { IAmountData, IFormData } from '../../screens/BookingForm/types'
 
 export type TExtraFieldEntry = [
@@ -53,6 +54,12 @@ export interface IBookingFormContext extends IBookingFormObj {
     setFields: (fields: IFieldConfig[]) => void
     onLocationSelect: (id: string | number) => void
     onStaffSelect: (serviceIdOrIds: number | number[], staffId: string | null) => void
+    packageProducts: PackageProduct[]
+    packagePurchaseServiceId: number | null
+    openPackagePurchase: (serviceId: number) => void
+    closePackagePurchase: () => void
+    forcePackageRedemption: boolean
+    openedFromDashboard: boolean
     loading: {
         timeSlots: boolean
         serviceAvailability: { [serviceId: number]: boolean }
@@ -75,4 +82,8 @@ export interface IBookingFormProviderProps {
     attrHideCategory?: 'yes' | 'no'
     preset?: any // Optional preset prop, type can be refined later
     disableCustomScroll?: boolean
+    /** Dashboard package booking: hide purchase CTAs and skip payment step. */
+    forcePackageRedemption?: boolean
+    /** Booking form was opened from the user dashboard container. */
+    openedFromDashboard?: boolean
 }

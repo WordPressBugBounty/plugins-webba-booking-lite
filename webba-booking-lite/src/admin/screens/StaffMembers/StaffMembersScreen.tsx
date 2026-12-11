@@ -91,7 +91,6 @@ export const StaffMembersScreen = () => {
                                             'webba-booking-lite'
                                         ),
                                     })
-                                    sidebar.close()
                                 }}
                                 onDelete={async () => {
                                     await onDelete()

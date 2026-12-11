@@ -31,15 +31,15 @@ export const packageScenarios: PackageScenario[] = [
         description: 'select_preferred_payment_method',
         Screen: PackagePaymentStep,
         validate: ({ paymentMethod, paymentMethods }) => {
-            if (!paymentMethods.length) {
-                return true
+            // Keep the payment step mounted even while methods load so step
+            // indices stay stable (back/next). Block submit until a method exists.
+            if (!paymentMethods.length || !paymentMethod) {
+                return 'please_select_payment_method'
             }
-            return paymentMethod
-                ? true
-                : 'please_select_payment_method'
+            return true
         },
         // Always show payment for package purchase so the flow mirrors
         // classic Progressbar + Navigation (select → payment → submit).
-        isVisible: ({ paymentMethods }) => paymentMethods.length > 0,
+        isVisible: () => true,
     },
 ]

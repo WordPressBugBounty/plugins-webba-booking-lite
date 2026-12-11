@@ -864,4 +864,16 @@ function wbkdata_property_field_gift_card_code_validator($input, $value, $slug, 
 
     return [true, $code];
 }
+
+// notice field
+add_filter(
+    'wbkdata_property_field_validation_notice',
+    'validate_notice',
+    10,
+    4
+);
+function validate_notice($input, $value, $slug, $field)
+{
+    return [true, $value];
+}
 ?>

@@ -152,15 +152,47 @@ class WBK_Booking_Factory {
         } else {
             $data["location_id"] = 0;
         }
+        /**
+         * Filters whether a booking can be created.
+         * Return false or a WP_Error to block creation.
+         *
+         * @param bool  $can_create Whether the booking can be created.
+         * @param array $data       Prepared booking data.
+         */
+        $can_create = apply_filters( "wbk_can_create_booking", true, $data );
+        if ( is_wp_error( $can_create ) || !$can_create ) {
+            return [false, ( is_wp_error( $can_create ) ? $can_create->get_error_message() : "Not allowed" )];
+        }
+        /**
+         * Filters booking data right before it is saved.
+         *
+         * @param array $data Prepared booking data.
+         */
+        $data = apply_filters( "wbk_booking_data_before_save", $data );
         $booking = new WBK_Booking($data);
         if ( $booking->save() == false ) {
             return [false, "Unknown error"];
         } else {
-            return [true, $wpdb->insert_id];
+            $booking_id = $wpdb->insert_id;
+            /**
+             * Fires after a booking has been created and saved.
+             *
+             * @param int    $booking_id Booking ID.
+             * @param array  $data       Booking data that was saved.
+             * @param string $context    Creation context.
+             */
+            do_action(
+                "wbk_booking_created",
+                $booking_id,
+                $data,
+                "unknown"
+            );
+            return [true, $booking_id];
         }
     }
 
     public function post_production( $booking_ids, $event = "on_booking" ) {
+        do_action( "wbk_before_bookings_post_production", $booking_ids, $event );
         $prev_time_zone = date_default_timezone_get();
         date_default_timezone_set( get_option( "wbk_timezone", "UTC" ) );
         $result = [];
@@ -180,6 +212,8 @@ class WBK_Booking_Factory {
                 time()
             );
             if ( (int) $booking->get( "unit_id" ) > 0 ) {
+                $duration_for_meta = (int) $booking->get( "duration" );
+            } elseif ( $service_loaded && $service->is_start_end_time_selection() ) {
                 $duration_for_meta = (int) $booking->get( "duration" );
             } else {
                 $duration_for_meta = ( $service_loaded ? $service->get_duration() : (int) $booking->get( "duration" ) );
@@ -231,6 +265,13 @@ class WBK_Booking_Factory {
                     $amount = WBK_Price_Processor::calculate_single_booking_price( $booking_id, $booking_ids );
                 }
                 WBK_Model_Utils::set_amount_for_booking( $booking_id, $amount["price"], json_encode( $amount["price_details"] ) );
+                do_action(
+                    "wbk_booking_amount_set",
+                    $booking_id,
+                    $amount["price"],
+                    $amount["price_details"],
+                    $event
+                );
                 WbkData()->set_value(
                     get_option( "wbk_db_prefix", "" ) . "wbk_appointments",
                     "appointment_creted_by",
@@ -326,6 +367,10 @@ class WBK_Booking_Factory {
             $_SESSION["wbk_email"] = $booking->get( "email" );
             $_SESSION["wbk_phone"] = $booking->get( "phone" );
         }
+        do_action( "wbk_after_bookings_added", $booking_ids, $event );
+        /**
+         * @deprecated Use wbk_after_bookings_added instead.
+         */
         do_action( "wbebba_after_bookings_added", $booking_ids );
         date_default_timezone_set( $prev_time_zone );
     }
@@ -335,8 +380,34 @@ class WBK_Booking_Factory {
         if ( !$booking->is_loaded() ) {
             return false;
         }
+        /**
+         * Filters whether a booking can be cancelled or deleted.
+         * Return false or a WP_Error to block the operation.
+         *
+         * @param bool   $can_cancel     Whether the booking can be cancelled.
+         * @param int    $booking_id     Booking ID.
+         * @param string $by             Who performs the cancellation.
+         * @param bool   $force_deletion Whether the booking is being permanently deleted.
+         */
+        $can_cancel = apply_filters(
+            "wbk_can_cancel_booking",
+            true,
+            $booking_id,
+            $by,
+            $force_deletion
+        );
+        if ( is_wp_error( $can_cancel ) || !$can_cancel ) {
+            return false;
+        }
+        $previous_status = (string) $booking->get( "status" );
+        $cancel_mode = ( $force_deletion ? "force" : "soft" );
+        $cancel_processed = false;
         date_default_timezone_set( get_option( "wbk_timezone", "UTC" ) );
         WBK_Connected_Calendar_Processor::delete_event_from_connected_calendars( $booking_id );
+        do_action( "wbk_before_cancel_booking", $booking_id );
+        /**
+         * @deprecated Use wbk_before_cancel_booking instead.
+         */
         do_action( "webba_before_cancel_booking", $booking_id );
         $wait_list_service_id = absint( $booking->get( "service_id" ) );
         $wait_list_time = absint( $booking->get( "time" ) );
@@ -352,8 +423,15 @@ class WBK_Booking_Factory {
             if ( class_exists( "WBK_Zapier" ) && method_exists( "WBK_Zapier", "build_payload" ) ) {
                 $force_snapshot["payload"] = WBK_Zapier::build_payload( "booking.cancelled", $booking_id );
             }
+            do_action(
+                "wbk_before_force_delete_booking",
+                $booking_id,
+                $by,
+                $force_snapshot
+            );
             do_action( "wbk_booking_force_deleted", $booking_id, $force_snapshot );
             WBK_Model_Utils::delete_booking( $booking_id );
+            $cancel_processed = true;
         } else {
             if ( $by == "customer" ) {
                 WBK_Model_Utils::set_booking_status( $booking_id, "cancelled" );
@@ -366,9 +444,29 @@ class WBK_Booking_Factory {
                 WBK_Model_Utils::set_booking_status( $booking_id, "cancelled" );
                 WBK_Email_Processor::send( [$booking_id], "booking_cancelled_auto" );
             }
+            if ( in_array( $by, ["customer", "administrator", "auto"], true ) ) {
+                $cancel_processed = true;
+                $resulting_booking = new WBK_Booking($booking_id);
+                $resulting_status = ( $resulting_booking->is_loaded() ? (string) $resulting_booking->get( "status" ) : $previous_status );
+                do_action(
+                    "wbk_after_cancel_booking",
+                    $booking_id,
+                    $by,
+                    $resulting_status
+                );
+            }
         }
         if ( class_exists( "WBK_Wait_List_Processor" ) ) {
             WBK_Wait_List_Processor::notify_slot_available( $wait_list_service_id, $wait_list_time, $wait_list_staff_id );
+        }
+        if ( $cancel_processed ) {
+            do_action(
+                "wbk_booking_cancelled",
+                $booking_id,
+                $by,
+                $cancel_mode,
+                $previous_status
+            );
         }
         date_default_timezone_set( "UTC" );
         return true;
@@ -377,6 +475,7 @@ class WBK_Booking_Factory {
     public function set_as_approved( $booking_ids ) {
         $valid = false;
         $i = 0;
+        $approved_ids = [];
         foreach ( $booking_ids as $booking_id ) {
             $booking = new WBK_Booking($booking_id);
             if ( !$booking->is_loaded() ) {
@@ -384,12 +483,29 @@ class WBK_Booking_Factory {
             }
             $status = $booking->get( "status" );
             if ( $status == "pending" ) {
+                /**
+                 * Filters whether a pending booking should be approved.
+                 *
+                 * @param bool  $should      Whether to approve the booking.
+                 * @param int   $booking_id  Booking ID.
+                 * @param array $booking_ids All booking IDs in this approval batch.
+                 */
+                $should_approve = apply_filters(
+                    "wbk_before_booking_approved",
+                    true,
+                    $booking_id,
+                    $booking_ids
+                );
+                if ( !$should_approve ) {
+                    continue;
+                }
                 $i++;
                 if ( $status == "pending" ) {
                     $booking->set( "status", "approved" );
                 }
                 $booking->save();
                 $valid = true;
+                $approved_ids[] = $booking_id;
                 $service_id = $booking->get( "service_id" );
                 $expiration_mode = get_option( "wbk_appointments_delete_not_paid_mode", "disabled" );
                 if ( $expiration_mode == "on_approve" ) {
@@ -408,6 +524,9 @@ class WBK_Booking_Factory {
                 }
             }
         }
+        if ( count( $approved_ids ) > 0 ) {
+            do_action( "wbk_booking_approved", $approved_ids );
+        }
         if ( $valid ) {
             WBK_Email_Processor::send( $booking_ids, "booking_approved" );
         }
@@ -416,6 +535,12 @@ class WBK_Booking_Factory {
     }
 
     public function set_as_paid( $booking_ids, $method, $total_amount ) {
+        do_action(
+            "wbk_before_set_as_paid",
+            $booking_ids,
+            $method,
+            $total_amount
+        );
         date_default_timezone_set( get_option( "wbk_timezone", "UTC" ) );
         $coupon_id = null;
         $booking_ids_t = $booking_ids;
@@ -478,9 +603,21 @@ class WBK_Booking_Factory {
                 } else {
                     $used = $coupon->get( "used" );
                 }
+                do_action(
+                    "wbk_before_coupon_used",
+                    $coupon_id,
+                    $booking_ids,
+                    $method
+                );
                 $used++;
                 $coupon->set( "used", $used );
                 $coupon->save();
+                do_action(
+                    "wbk_after_coupon_used",
+                    $coupon_id,
+                    $booking_ids,
+                    $method
+                );
             } elseif ( class_exists( "WBK_Gift_Card" ) ) {
                 $gift_card = new WBK_Gift_Card($coupon_id);
                 if ( $gift_card->is_loaded() ) {
@@ -492,7 +629,21 @@ class WBK_Booking_Factory {
                         $used_amount = abs( floatval( $payment_details["discount"] ) );
                     }
                     if ( $used_amount > 0 ) {
+                        do_action(
+                            "wbk_before_gift_card_redeem",
+                            $coupon_id,
+                            $used_amount,
+                            $booking_ids,
+                            $method
+                        );
                         $gift_card->record_usage( $used_amount );
+                        do_action(
+                            "wbk_after_gift_card_redeem",
+                            $coupon_id,
+                            $used_amount,
+                            $booking_ids,
+                            $method
+                        );
                     }
                 }
             }
@@ -517,6 +668,12 @@ class WBK_Booking_Factory {
             if ( !$booking->is_loaded() ) {
                 return;
             }
+            do_action(
+                "wbk_before_booking_updated",
+                $booking_id,
+                $booking->get( "prev_status" ),
+                $booking->get( "status" )
+            );
             $start_time = $booking->get_start();
             $prev_time_zone = date_default_timezone_get();
             date_default_timezone_set( get_option( "wbk_timezone", "UTC" ) );

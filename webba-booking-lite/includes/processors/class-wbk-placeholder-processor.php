@@ -403,7 +403,22 @@ class WBK_Placeholder_Processor
                 foreach ($custom_fields as $custom_field) {
                     if (is_array($custom_field) && count($custom_field) == 3) {
                         $custom_placeholder = "#field_" . $custom_field[0];
-                        $message = str_replace($custom_placeholder, $custom_field[2], $message);
+                        /**
+                         * Filters the value substituted for a placeholder.
+                         *
+                         * @param mixed       $value       Replacement value.
+                         * @param string      $placeholder Placeholder, e.g. "#field_name".
+                         * @param WBK_Booking $booking     Booking.
+                         * @param string      $source      Source: custom_field|user_data.
+                         */
+                        $field_value = apply_filters(
+                            "wbk_placeholder_value",
+                            $custom_field[2],
+                            $custom_placeholder,
+                            $booking,
+                            "custom_field",
+                        );
+                        $message = str_replace($custom_placeholder, $field_value, $message);
                     }
                 }
             }
@@ -604,6 +619,13 @@ class WBK_Placeholder_Processor
         $userdata = get_query_var("wbk_user_data", false);
         if ($userdata && is_array($userdata) && !empty($userdata)) {
             foreach ($userdata as $placeholder => $value) {
+                $value = apply_filters(
+                    "wbk_placeholder_value",
+                    $value,
+                    "#" . $placeholder,
+                    $booking,
+                    "user_data",
+                );
                 $message = str_replace("#" . $placeholder, $value, $message);
             }
         }
@@ -1145,7 +1167,22 @@ class WBK_Placeholder_Processor
                 foreach ($custom_fields as $custom_field) {
                     if (is_array($custom_field) && count($custom_field) == 3) {
                         $custom_placeholder = "#field_" . $custom_field[0];
-                        $message = str_replace($custom_placeholder, $custom_field[2], $message);
+                        /**
+                         * Filters the value substituted for a placeholder.
+                         *
+                         * @param mixed       $value       Replacement value.
+                         * @param string      $placeholder Placeholder, e.g. "#field_name".
+                         * @param WBK_Booking $booking     Booking.
+                         * @param string      $source      Source: custom_field|user_data.
+                         */
+                        $field_value = apply_filters(
+                            "wbk_placeholder_value",
+                            $custom_field[2],
+                            $custom_placeholder,
+                            $booking,
+                            "custom_field",
+                        );
+                        $message = str_replace($custom_placeholder, $field_value, $message);
                     }
                 }
             }
@@ -1240,7 +1277,11 @@ class WBK_Placeholder_Processor
         } else {
             $message = str_replace("#service_name", $service->get_name(), $message);
         }
-        $message = str_replace("#duration", $service->get_duration(), $message);
+        $booking_duration_minutes = (int) $booking->get("duration");
+        if ($booking_duration_minutes <= 0) {
+            $booking_duration_minutes = (int) $service->get_duration();
+        }
+        $message = str_replace("#duration", $booking_duration_minutes, $message);
         $message = str_replace("#customer_name", $booking->get_name(), $message);
 
         $staff_member_name = "";
@@ -1302,12 +1343,16 @@ class WBK_Placeholder_Processor
         $message = str_replace("#items_count", $booking->get("quantity"), $message);
         $message = str_replace("#appointment_id", $booking->get_id(), $message);
         $message = str_replace("#customer_custom", $booking->get_formated_extra(), $message);
+        $range_duration_minutes = (int) $booking->get("duration");
+        if ($range_duration_minutes <= 0) {
+            $range_duration_minutes = (int) $service->get_duration();
+        }
         $time_range =
             wp_date($time_format, $booking->get_start() + $correction, $timezone_to_use) .
             " - " .
             wp_date(
                 $time_format,
-                $booking->get_start() + $correction + $service->get_duration() * 60,
+                $booking->get_start() + $correction + $range_duration_minutes * 60,
                 $timezone_to_use,
             );
 
@@ -1370,6 +1415,13 @@ class WBK_Placeholder_Processor
 
         if ($userdata && is_array($userdata) && !empty($userdata)) {
             foreach ($userdata as $placeholder => $value) {
+                $value = apply_filters(
+                    "wbk_placeholder_value",
+                    $value,
+                    "#" . $placeholder,
+                    $booking,
+                    "user_data",
+                );
                 $message = str_replace("#" . $placeholder, $value, $message);
             }
         }
@@ -1438,7 +1490,12 @@ class WBK_Placeholder_Processor
         $message = str_replace("#site_name", esc_html($site_name), $message);
         $message = str_replace("#site_logo", esc_url($site_logo), $message);
 
-        return $message;
+        /**
+         * Filters the message after site placeholders were processed.
+         *
+         * @param string $message Processed message.
+         */
+        return apply_filters("wbk_site_placeholders", $message);
     }
 
 
@@ -1496,7 +1553,13 @@ class WBK_Placeholder_Processor
         $message = str_replace("#package_dashboard_url", esc_url($dashboard_url), $message);
         $message = self::process_site_placeholders($message);
 
-        return $message;
+        /**
+         * Filters the message after package placeholders were processed.
+         *
+         * @param string $message    Processed message.
+         * @param int    $package_id Customer package ID.
+         */
+        return apply_filters("wbk_package_placeholders", $message, $package_id);
     }
 
     public static function process_gift_card_placeholders(string $message, int $gift_card_id): string
@@ -1548,7 +1611,13 @@ class WBK_Placeholder_Processor
 
         $message = self::process_site_placeholders($message);
 
-        return $message;
+        /**
+         * Filters the message after gift card placeholders were processed.
+         *
+         * @param string $message      Processed message.
+         * @param int    $gift_card_id Gift card ID.
+         */
+        return apply_filters("wbk_gift_card_placeholders", $message, $gift_card_id);
     }
 
     /**
@@ -1593,7 +1662,14 @@ class WBK_Placeholder_Processor
         $message = WBK_Placeholder_Processor::process_placeholders($message, $bookings);
 
         date_default_timezone_set($current_time_zone);
-        return $message;
+
+        /**
+         * Filters the message after all booking placeholders were processed.
+         *
+         * @param string $message  Processed message.
+         * @param mixed  $bookings Booking IDs.
+         */
+        return apply_filters("wbk_process_placeholders", $message, $bookings);
     }
     public static function process_order_placeholder($bookings)
     {
@@ -1612,15 +1688,27 @@ class WBK_Placeholder_Processor
                     $booking->get_unit_id(),
                 );
             } else {
+                $service = new WBK_Service($booking->get_service());
+                $order_template =
+                    $service->is_loaded() && $service->is_start_end_time_selection()
+                        ? "#service_name #appointment_day #time_range"
+                        : "#service_name #appointment_day #appointment_time";
                 $rows[] = self::message_placeholder_processing_old(
-                    "#service_name #appointment_day #appointment_time",
+                    $order_template,
                     $booking_id,
                     $booking->get_service(),
                 );
             }
         }
         date_default_timezone_set($prev_timezone);
-        return implode("<br/>", $rows);
+
+        /**
+         * Filters the HTML that replaces the #booking_order placeholder.
+         *
+         * @param string $html     Order HTML.
+         * @param mixed  $bookings Booking IDs.
+         */
+        return apply_filters("wbk_booking_order_html", implode("<br/>", $rows), $bookings);
     }
 
     public static function process_agenda_placehoder($message, $bookings)
@@ -1731,6 +1819,15 @@ class WBK_Placeholder_Processor
         }
 
         $agenda .= "</table>";
+
+        /**
+         * Filters the HTML that replaces the #tomorrow_agenda placeholder.
+         *
+         * @param string $agenda   Agenda table HTML.
+         * @param mixed  $bookings Booking IDs.
+         * @param string $message  Message being processed.
+         */
+        $agenda = apply_filters("wbk_agenda_html", $agenda, $bookings, $message);
 
         return str_replace("#tomorrow_agenda", $agenda, $message);
     }

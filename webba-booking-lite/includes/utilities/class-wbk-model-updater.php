@@ -77,6 +77,10 @@ class WBK_Model_Updater
         self::create_gift_card_email_templats_6_5_1();
         self::update_mollie_message_6_5_1();
         self::create_wait_list_email_template_6_5_5();
+        self::create_package_email_templates_6_5_9();
+        self::create_package_email_templates_6_5_9_1();
+        self::create_package_email_templates_6_5_9_2();
+        self::update_services_time_selection_default();
     }
 
     /**
@@ -109,9 +113,8 @@ class WBK_Model_Updater
 
         $table = get_option("wbk_db_prefix", "") . "wbk_forms";
         $table_exists =
-            $wpdb->get_var(
-                $wpdb->prepare("SHOW TABLES LIKE %s", $wpdb->esc_like($table)),
-            ) === $table;
+            $wpdb->get_var($wpdb->prepare("SHOW TABLES LIKE %s", $wpdb->esc_like($table))) ===
+            $table;
 
         if (!$table_exists) {
             self::set_update_as_complete("create_default_booking_form_6_4_20");
@@ -1862,140 +1865,156 @@ class WBK_Model_Updater
 
     static function update_custom_fields_6_3_11(): void
     {
-        if (!self::is_update_required('update_custom_fields_6_3_11')) {
+        if (!self::is_update_required("update_custom_fields_6_3_11")) {
             return;
         }
 
-        $raw = get_option('wbk_custom_fields_columns', '');
-        if ($raw === '' || is_array($raw)) {
-            self::set_update_as_complete('update_custom_fields_6_3_11');
+        $raw = get_option("wbk_custom_fields_columns", "");
+        if ($raw === "" || is_array($raw)) {
+            self::set_update_as_complete("update_custom_fields_6_3_11");
             return;
         }
 
         $slugs = [];
-        $parts = explode(',', $raw);
+        $parts = explode(",", $raw);
         foreach ($parts as $part) {
             $part = trim($part);
-            if ($part === '') {
+            if ($part === "") {
                 continue;
             }
-            $bracket = strpos($part, '[');
+            $bracket = strpos($part, "[");
             $slug = $bracket !== false ? trim(substr($part, 0, $bracket)) : $part;
-            if ($slug !== '') {
+            if ($slug !== "") {
                 $slugs[] = $slug;
             }
         }
 
-        update_option('wbk_custom_fields_columns', array_values($slugs));
-        self::set_update_as_complete('update_custom_fields_6_3_11');
+        update_option("wbk_custom_fields_columns", array_values($slugs));
+        self::set_update_as_complete("update_custom_fields_6_3_11");
     }
 
     public static function update_services_6_3_11(): void
     {
-        if(!self::is_update_required('update_services_6_3_11')) {
+        if (!self::is_update_required("update_services_6_3_11")) {
             return;
         }
 
         global $wpdb;
-        $services = $wpdb->get_results("SELECT id, quantity FROM " . get_option('wbk_db_prefix', '') . "wbk_services", ARRAY_A);
-        foreach($services as $service){
-            $wpdb->update(get_option('wbk_db_prefix', '') . "wbk_services", [
-                'max_quantity' => $service['quantity']
-            ], [
-                'id' => $service['id']
-            ]);
+        $services = $wpdb->get_results(
+            "SELECT id, quantity FROM " . get_option("wbk_db_prefix", "") . "wbk_services",
+            ARRAY_A,
+        );
+        foreach ($services as $service) {
+            $wpdb->update(
+                get_option("wbk_db_prefix", "") . "wbk_services",
+                [
+                    "max_quantity" => $service["quantity"],
+                ],
+                [
+                    "id" => $service["id"],
+                ],
+            );
         }
 
-        self::set_update_as_complete('update_services_6_3_11');
+        self::set_update_as_complete("update_services_6_3_11");
     }
 
     public static function update_email_notifications_6_3_11(): void
     {
-        if(!self::is_update_required('update_email_notifications_6_3_11')) {
+        if (!self::is_update_required("update_email_notifications_6_3_11")) {
             return;
         }
         global $wpdb;
 
         $templates_map = [
-            'Booking confirmation to customer (booking made by customer)' => 'Booking Confirmation',
-            'Booking confirmation to admin (booking made by customer)' => 'New Booking Alert',
-            'Booking confirmation to customer (booking made by admin)' => 'Booking Confirmation (Admin Created)',
-            'Booking confirmation to admin (booking made by admin)' => 'New Booking Alert (Admin Created)',
-            'Account details for managing booking (customer)' => 'User Account Details',
-            '"Booking is approved" (to customer)' => 'Booking Approved Notice',
-            'Booking has been paid (to customer)' => 'Payment Receipt',
-            'Booking has been paid (to admin)' => 'Payment Received Alert',
-            'Booking updated by customer (to customer)' => 'Reschedule Confirmation',
-            'Booking updated by customer (to admin)' => 'Reschedule Alert',
-            'Booking updated by admin (to customer)' => 'Booking Update Notice',
-            '"Booking is cancelled" (by customer to customer)' => 'Cancellation Confirmation',
-            '"Booking is cancelled" (by customer to admin)' => 'Cancellation Alert',
-            '"Booking is cancelled" (by admin to customer)' => 'Cancellation Notice',
-            '"Booking is cancelled" automatically (to customer)' => 'Auto-Cancellation Notice',
-            'Booking reminder email (to customer)' => 'Upcoming Appointment Reminder',
-            'Booking reminder email (to admin)' => 'Upcoming Appointment Alert',
-            'Thank you email after booking is finished' => 'Post-Appointment Thank You'
+            "Booking confirmation to customer (booking made by customer)" => "Booking Confirmation",
+            "Booking confirmation to admin (booking made by customer)" => "New Booking Alert",
+            "Booking confirmation to customer (booking made by admin)" =>
+                "Booking Confirmation (Admin Created)",
+            "Booking confirmation to admin (booking made by admin)" =>
+                "New Booking Alert (Admin Created)",
+            "Account details for managing booking (customer)" => "User Account Details",
+            '"Booking is approved" (to customer)' => "Booking Approved Notice",
+            "Booking has been paid (to customer)" => "Payment Receipt",
+            "Booking has been paid (to admin)" => "Payment Received Alert",
+            "Booking updated by customer (to customer)" => "Reschedule Confirmation",
+            "Booking updated by customer (to admin)" => "Reschedule Alert",
+            "Booking updated by admin (to customer)" => "Booking Update Notice",
+            '"Booking is cancelled" (by customer to customer)' => "Cancellation Confirmation",
+            '"Booking is cancelled" (by customer to admin)' => "Cancellation Alert",
+            '"Booking is cancelled" (by admin to customer)' => "Cancellation Notice",
+            '"Booking is cancelled" automatically (to customer)' => "Auto-Cancellation Notice",
+            "Booking reminder email (to customer)" => "Upcoming Appointment Reminder",
+            "Booking reminder email (to admin)" => "Upcoming Appointment Alert",
+            "Thank you email after booking is finished" => "Post-Appointment Thank You",
         ];
 
-        foreach($templates_map as $old_name => $new_name) {
-            $wpdb->update(get_option('wbk_db_prefix', '') . "wbk_email_templates", [
-                'name' => $new_name
-            ], [
-                'name' => $old_name,
-                'is_default' => 'yes'
-            ]);
+        foreach ($templates_map as $old_name => $new_name) {
+            $wpdb->update(
+                get_option("wbk_db_prefix", "") . "wbk_email_templates",
+                [
+                    "name" => $new_name,
+                ],
+                [
+                    "name" => $old_name,
+                    "is_default" => "yes",
+                ],
+            );
         }
 
-        self::set_update_as_complete('update_email_notifications_6_3_11');
+        self::set_update_as_complete("update_email_notifications_6_3_11");
     }
 
     public static function enable_email_templates_v_6_5_0(): void
     {
-        if(!self::is_update_required('enable_email_templates_v_6_5_0')) {
+        if (!self::is_update_required("enable_email_templates_v_6_5_0")) {
             return;
         }
 
         global $wpdb;
-        $table_name = get_option('wbk_db_prefix', '') . "wbk_email_templates";
+        $table_name = get_option("wbk_db_prefix", "") . "wbk_email_templates";
 
         $total_templates_count = $wpdb->get_var("SELECT COUNT(id) FROM {$table_name}");
-        $additional_templates_count = $wpdb->get_var("SELECT COUNT(id) FROM {$table_name} WHERE is_default != 'yes'");
-        $default_templates_count = $wpdb->get_var("SELECT COUNT(id) FROM {$table_name} WHERE is_default = 'yes'");
-        $services_count = $wpdb->get_var("SELECT COUNT(id) FROM " . get_option('wbk_db_prefix', '') . "wbk_services");
+        $additional_templates_count = $wpdb->get_var(
+            "SELECT COUNT(id) FROM {$table_name} WHERE is_default != 'yes'",
+        );
+        $default_templates_count = $wpdb->get_var(
+            "SELECT COUNT(id) FROM {$table_name} WHERE is_default = 'yes'",
+        );
+        $services_count = $wpdb->get_var(
+            "SELECT COUNT(id) FROM " . get_option("wbk_db_prefix", "") . "wbk_services",
+        );
 
         // set update as complete and return if this is not the first time installation
-        $is_new_install = function_exists('wbk_fs')
-            && is_object(wbk_fs())
-            && method_exists(wbk_fs(), 'is_plugin_new_install')
-            && wbk_fs()->is_plugin_new_install();
+        $is_new_install =
+            function_exists("wbk_fs") &&
+            is_object(wbk_fs()) &&
+            method_exists(wbk_fs(), "is_plugin_new_install") &&
+            wbk_fs()->is_plugin_new_install();
         if (!$is_new_install) {
-            self::set_update_as_complete('enable_email_templates_v_6_5_0');
+            self::set_update_as_complete("enable_email_templates_v_6_5_0");
             return;
         }
 
-        if(
-            $total_templates_count == $default_templates_count && 
+        if (
+            $total_templates_count == $default_templates_count &&
             $additional_templates_count == 0 &&
             $services_count == 0
-        ){
+        ) {
             $wpdb->update(
                 $table_name,
                 [
-                    'use_for_all_services' => 'yes'
+                    "use_for_all_services" => "yes",
                 ],
                 [
-                    'is_default' => 'yes'
+                    "is_default" => "yes",
                 ],
-                [
-                    '%s'
-                ],
-                [
-                    '%s'
-                ]
+                ["%s"],
+                ["%s"],
             );
         }
 
-        self::set_update_as_complete('enable_email_templates_v_6_5_0');
+        self::set_update_as_complete("enable_email_templates_v_6_5_0");
     }
 
     /**
@@ -2033,8 +2052,11 @@ class WBK_Model_Updater
             return;
         }
 
-        $accent_color = get_option('wbk_appearance_options', WBK_Appearance_Utils::get_default_appearance_values());
-        $accent_color = $accent_color['bg_accent'];
+        $accent_color = get_option(
+            "wbk_appearance_options",
+            WBK_Appearance_Utils::get_default_appearance_values(),
+        );
+        $accent_color = $accent_color["bg_accent"];
 
         $templates = [
             [
@@ -2049,7 +2071,9 @@ class WBK_Model_Updater
                 "use_for_all_services" => "yes",
                 "default" => true,
                 "template" => __(
-                    '<p>Hello #gift_card_buyer_name,</p><p>Thank you for purchasing a gift card. Please find your receipt below.</p><table width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;border:1px solid #e5e7eb;border-collapse:collapse;"><tr><td colspan="2" style="background-color: ' . $accent_color . ';color:#ffffff;padding:16px 20px;font-size:18px;font-weight:bold;">Gift Card Receipt</td></tr><tr><td style="padding:12px 20px;border-bottom:1px solid #e5e7eb;color:#6b7280;">Gift card code</td><td style="padding:12px 20px;border-bottom:1px solid #e5e7eb;text-align:right;font-weight:bold;">#gift_card_code</td></tr><tr><td style="padding:12px 20px;border-bottom:1px solid #e5e7eb;color:#6b7280;">Amount paid</td><td style="padding:12px 20px;border-bottom:1px solid #e5e7eb;text-align:right;font-weight:bold;">#gift_card_amount</td></tr><tr><td style="padding:12px 20px;border-bottom:1px solid #e5e7eb;color:#6b7280;">Billed to</td><td style="padding:12px 20px;border-bottom:1px solid #e5e7eb;text-align:right;">#gift_card_buyer_name<br>#gift_card_buyer_email</td></tr><tr><td style="padding:12px 20px;border-bottom:1px solid #e5e7eb;color:#6b7280;">Recipient</td><td style="padding:12px 20px;border-bottom:1px solid #e5e7eb;text-align:right;">#gift_card_recipient_name<br>#gift_card_recipient_email</td></tr><tr><td style="padding:12px 20px;color:#6b7280;">Expiration date</td><td style="padding:12px 20px;text-align:right;">#gift_card_expiration_date</td></tr></table><p>This gift card will be sent to #gift_card_recipient_name at #gift_card_recipient_email.</p><p>If you have any questions, please contact us.</p><p>Thank you!</p>',
+                    '<p>Hello #gift_card_buyer_name,</p><p>Thank you for purchasing a gift card. Please find your receipt below.</p><table width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;border:1px solid #e5e7eb;border-collapse:collapse;"><tr><td colspan="2" style="background-color: ' .
+                        $accent_color .
+                        ';color:#ffffff;padding:16px 20px;font-size:18px;font-weight:bold;">Gift Card Receipt</td></tr><tr><td style="padding:12px 20px;border-bottom:1px solid #e5e7eb;color:#6b7280;">Gift card code</td><td style="padding:12px 20px;border-bottom:1px solid #e5e7eb;text-align:right;font-weight:bold;">#gift_card_code</td></tr><tr><td style="padding:12px 20px;border-bottom:1px solid #e5e7eb;color:#6b7280;">Amount paid</td><td style="padding:12px 20px;border-bottom:1px solid #e5e7eb;text-align:right;font-weight:bold;">#gift_card_amount</td></tr><tr><td style="padding:12px 20px;border-bottom:1px solid #e5e7eb;color:#6b7280;">Billed to</td><td style="padding:12px 20px;border-bottom:1px solid #e5e7eb;text-align:right;">#gift_card_buyer_name<br>#gift_card_buyer_email</td></tr><tr><td style="padding:12px 20px;border-bottom:1px solid #e5e7eb;color:#6b7280;">Recipient</td><td style="padding:12px 20px;border-bottom:1px solid #e5e7eb;text-align:right;">#gift_card_recipient_name<br>#gift_card_recipient_email</td></tr><tr><td style="padding:12px 20px;color:#6b7280;">Expiration date</td><td style="padding:12px 20px;text-align:right;">#gift_card_expiration_date</td></tr></table><p>This gift card will be sent to #gift_card_recipient_name at #gift_card_recipient_email.</p><p>If you have any questions, please contact us.</p><p>Thank you!</p>',
                     "webba-booking-lite",
                 ),
             ],
@@ -2119,10 +2143,7 @@ class WBK_Model_Updater
 
         $templates = [
             [
-                "name" => __(
-                    "Wait list: time slot available (to CUSTOMER)",
-                    "webba-booking-lite",
-                ),
+                "name" => __("Wait list: time slot available (to CUSTOMER)", "webba-booking-lite"),
                 "subject" => __(
                     "#service_name is available on #appointment_day at #appointment_time",
                     "webba-booking-lite",
@@ -2152,5 +2173,242 @@ class WBK_Model_Updater
 
         self::generate_email_templates($templates);
         self::set_update_as_complete("create_wait_list_email_template_6_5_5");
+    }
+
+    /**
+     * Create default visit-package email templates.
+     *
+     * @return void
+     */
+    public static function create_package_email_templates_6_5_9(): void
+    {
+        // Superseded by create_package_email_templates_6_5_9_1.
+        if (self::is_update_required("create_package_email_templates_6_5_9")) {
+            self::set_update_as_complete("create_package_email_templates_6_5_9");
+        }
+    }
+
+    /**
+     * Create default visit-package email templates (includes admin purchase notice).
+     *
+     * @return void
+     */
+    public static function create_package_email_templates_6_5_9_1(): void
+    {
+        // Superseded by create_package_email_templates_6_5_9_2.
+        if (self::is_update_required("create_package_email_templates_6_5_9_1")) {
+            self::set_update_as_complete("create_package_email_templates_6_5_9_1");
+        }
+    }
+
+    /**
+     * Create default visit-package email templates (copy without "admin" / "thank you").
+     *
+     * @return void
+     */
+    public static function create_package_email_templates_6_5_9_2(): void
+    {
+        if (!self::is_update_required("create_package_email_templates_6_5_9_2")) {
+            return;
+        }
+
+        if (!WBK_Model_Utils::table_exists("wbk_email_templates")) {
+            return;
+        }
+
+        $model_name = WBK_Model_Utils::get_db_prefix() . "wbk_email_templates";
+        if (!WbkData()->models->get_element_at($model_name)) {
+            return;
+        }
+
+        global $wpdb;
+        $email_templates_table = WBK_Model_Utils::get_db_prefix() . "wbk_email_templates";
+        $legacy_names = [
+            "Package purchased (to CUSTOMER)",
+            "Package purchased (to ADMIN)",
+            "Package granted (to CUSTOMER)",
+            "Package low balance (to CUSTOMER)",
+            "Package expiring soon (to CUSTOMER)",
+            "Package expired (to CUSTOMER)",
+            "Package credits restored (to CUSTOMER)",
+        ];
+        foreach ($legacy_names as $legacy_name) {
+            $wpdb->delete(
+                $email_templates_table,
+                [
+                    "name" => $legacy_name,
+                    "is_default" => "yes",
+                ],
+                ["%s", "%s"],
+            );
+        }
+
+        $templates = [
+            [
+                "name" => __("Package purchased", "webba-booking-lite"),
+                "subject" => __(
+                    "Your package #package_name is ready",
+                    "webba-booking-lite",
+                ),
+                "enabled" => true,
+                "recipients" => ["customer"],
+                "trigger" => "package_purchased",
+                "use_for_all_services" => "yes",
+                "default" => true,
+                "template" => __(
+                    "Hello,<br><br>Your purchase of <strong>#package_name</strong> is confirmed.<br><br>Credits remaining: <strong>#package_remaining</strong> of #package_total<br>Valid until: #package_expiry<br><br>You can manage your package here: <a href=\"#package_dashboard_url\">#site_name</a><br><br>#site_name",
+                    "webba-booking-lite",
+                ),
+            ],
+            [
+                "name" => __("Package purchased notification", "webba-booking-lite"),
+                "subject" => __(
+                    "New package purchased: #package_name",
+                    "webba-booking-lite",
+                ),
+                "enabled" => true,
+                "recipients" => ["admin"],
+                "trigger" => "package_purchased",
+                "use_for_all_services" => "yes",
+                "default" => true,
+                "template" => __(
+                    "Hello,<br><br>A customer has purchased the package <strong>#package_name</strong>.<br><br>Credits: <strong>#package_total</strong><br>Valid until: #package_expiry<br><br>#site_name",
+                    "webba-booking-lite",
+                ),
+            ],
+            [
+                "name" => __("Package granted", "webba-booking-lite"),
+                "subject" => __(
+                    "You have been granted #package_name",
+                    "webba-booking-lite",
+                ),
+                "enabled" => true,
+                "recipients" => ["customer"],
+                "trigger" => "package_granted",
+                "use_for_all_services" => "yes",
+                "default" => true,
+                "template" => __(
+                    "Hello,<br><br>You have been granted the package <strong>#package_name</strong>.<br><br>Credits remaining: <strong>#package_remaining</strong> of #package_total<br>Valid until: #package_expiry<br><br>You can manage your package here: <a href=\"#package_dashboard_url\">#site_name</a><br><br>#site_name",
+                    "webba-booking-lite",
+                ),
+            ],
+            [
+                "name" => __("Package low balance", "webba-booking-lite"),
+                "subject" => __(
+                    "Low balance on #package_name",
+                    "webba-booking-lite",
+                ),
+                "enabled" => true,
+                "recipients" => ["customer"],
+                "trigger" => "package_low_balance",
+                "use_for_all_services" => "yes",
+                "default" => true,
+                "template" => __(
+                    "Hello,<br><br>Your package <strong>#package_name</strong> is running low on credits.<br><br>Credits remaining: <strong>#package_remaining</strong> of #package_total<br>Valid until: #package_expiry<br><br>You can manage your package here: <a href=\"#package_dashboard_url\">#site_name</a><br><br>#site_name",
+                    "webba-booking-lite",
+                ),
+            ],
+            [
+                "name" => __("Package expiring soon", "webba-booking-lite"),
+                "subject" => __(
+                    "#package_name expires soon",
+                    "webba-booking-lite",
+                ),
+                "enabled" => true,
+                "recipients" => ["customer"],
+                "trigger" => "package_expiring",
+                "use_for_all_services" => "yes",
+                "default" => true,
+                "template" => __(
+                    "Hello,<br><br>Your package <strong>#package_name</strong> is expiring soon.<br><br>Credits remaining: <strong>#package_remaining</strong> of #package_total<br>Expires on: #package_expiry<br><br>You can manage your package here: <a href=\"#package_dashboard_url\">#site_name</a><br><br>#site_name",
+                    "webba-booking-lite",
+                ),
+            ],
+            [
+                "name" => __("Package expired", "webba-booking-lite"),
+                "subject" => __(
+                    "#package_name has expired",
+                    "webba-booking-lite",
+                ),
+                "enabled" => true,
+                "recipients" => ["customer"],
+                "trigger" => "package_expired",
+                "use_for_all_services" => "yes",
+                "default" => true,
+                "template" => __(
+                    "Hello,<br><br>Your package <strong>#package_name</strong> has expired.<br><br>Credits remaining at expiry: <strong>#package_remaining</strong> of #package_total<br>Expired on: #package_expiry<br><br>You can view your packages here: <a href=\"#package_dashboard_url\">#site_name</a><br><br>#site_name",
+                    "webba-booking-lite",
+                ),
+            ],
+            [
+                "name" => __("Package credits restored", "webba-booking-lite"),
+                "subject" => __(
+                    "Credits restored on #package_name",
+                    "webba-booking-lite",
+                ),
+                "enabled" => true,
+                "recipients" => ["customer"],
+                "trigger" => "package_credits_restored",
+                "use_for_all_services" => "yes",
+                "default" => true,
+                "template" => __(
+                    "Hello,<br><br>Credits have been restored to your package <strong>#package_name</strong>.<br><br>Credits remaining: <strong>#package_remaining</strong> of #package_total<br>Valid until: #package_expiry<br><br>You can manage your package here: <a href=\"#package_dashboard_url\">#site_name</a><br><br>#site_name",
+                    "webba-booking-lite",
+                ),
+            ],
+        ];
+
+        $existing_templates = $wpdb->get_col(
+            "SELECT name FROM {$email_templates_table} WHERE is_default='yes'",
+        );
+        if (!is_array($existing_templates)) {
+            $existing_templates = [];
+        }
+
+        $templates = array_values(
+            array_filter($templates, function ($template) use ($existing_templates) {
+                return !in_array($template["name"], $existing_templates, true);
+            }),
+        );
+
+        self::generate_email_templates($templates);
+        self::set_update_as_complete("create_package_email_templates_6_5_9_2");
+    }
+
+    /**
+     * Backfill time_selection for existing services so admin UI and hide
+     * conditions treat them as fixed timeslots (the previous default).
+     *
+     * @return void
+     */
+    public static function update_services_time_selection_default(): void
+    {
+        if (!self::is_update_required("update_services_time_selection_default")) {
+            return;
+        }
+
+        if (!WBK_Model_Utils::table_exists("wbk_services")) {
+            return;
+        }
+
+        global $wpdb;
+        $table = WBK_Model_Utils::get_db_prefix() . "wbk_services";
+
+        $column_exists = $wpdb->get_results(
+            $wpdb->prepare("SHOW COLUMNS FROM `{$table}` LIKE %s", "time_selection"),
+        );
+        if (empty($column_exists)) {
+            return;
+        }
+
+        $wpdb->query(
+            "UPDATE `{$table}`
+             SET `time_selection` = 'timeslots'
+             WHERE `time_selection` IS NULL
+                OR `time_selection` = ''
+                OR `time_selection` NOT IN ('timeslots', 'start_end')",
+        );
+
+        self::set_update_as_complete("update_services_time_selection_default");
     }
 }

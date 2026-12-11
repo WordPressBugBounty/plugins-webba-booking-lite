@@ -372,6 +372,16 @@ class WBK_Google_Calendar_Processor extends WBK_Connected_Calendar_Processor
     }
 
     /**
+     * Provider slug passed to calendar hooks.
+     *
+     * @return string
+     */
+    protected function get_event_provider_slug()
+    {
+        return "google";
+    }
+
+    /**
      * Create a calendar event in the primary calendar
      *
      * @param int $timestamp Unix timestamp for the event start time
@@ -437,6 +447,7 @@ class WBK_Google_Calendar_Processor extends WBK_Connected_Calendar_Processor
         }
 
         // Add attendees if provided
+        $attendee_emails = $this->filter_event_attendees($attendee_emails);
         if (!empty($attendee_emails)) {
             $attendees = [];
             foreach ($attendee_emails as $email) {
@@ -459,6 +470,11 @@ class WBK_Google_Calendar_Processor extends WBK_Connected_Calendar_Processor
                     "requestId" => uniqid(),
                 ],
             ];
+        }
+
+        $event_data = $this->apply_before_event_create($event_data);
+        if (is_wp_error($event_data)) {
+            return $event_data;
         }
 
         $api_endpoint =
@@ -523,6 +539,13 @@ class WBK_Google_Calendar_Processor extends WBK_Connected_Calendar_Processor
             );
         }
 
+        do_action(
+            "wbk_after_calendar_event_created",
+            $event_result["id"],
+            $this->event_booking_id,
+            $this->get_event_provider_slug(),
+        );
+
         // Extract meet link if Google Meet is enabled
         $meet_link = null;
         if ($google_meet_enabled && isset($event_result["conferenceData"])) {
@@ -573,6 +596,7 @@ class WBK_Google_Calendar_Processor extends WBK_Connected_Calendar_Processor
             $event_id_field_name = "gg_event_id";
         }
 
+        $this->set_event_booking_id($booking_id);
         $event_data = $this->prepare_event_data_from_booking($booking_id);
 
         if (is_wp_error($event_data)) {
@@ -704,6 +728,7 @@ class WBK_Google_Calendar_Processor extends WBK_Connected_Calendar_Processor
             }
         }
         // Add new attendees
+        $attendee_emails = $this->filter_event_attendees($attendee_emails);
         foreach ($attendee_emails as $email) {
             if (!empty($email)) {
                 $all_attendees[$email] = ["email" => $email];
@@ -729,6 +754,11 @@ class WBK_Google_Calendar_Processor extends WBK_Connected_Calendar_Processor
                     ],
                 ];
             }
+        }
+
+        $event_data = $this->apply_before_event_update($event_data, $event_id);
+        if (is_wp_error($event_data)) {
+            return $event_data;
         }
 
         $api_endpoint =
@@ -791,6 +821,13 @@ class WBK_Google_Calendar_Processor extends WBK_Connected_Calendar_Processor
             );
         }
 
+        do_action(
+            "wbk_after_calendar_event_updated",
+            $event_result["id"],
+            $this->event_booking_id,
+            $this->get_event_provider_slug(),
+        );
+
         // Extract meet link if Google Meet is enabled
         $meet_link = null;
         if ($google_meet_enabled && isset($event_result["conferenceData"])) {
@@ -841,6 +878,7 @@ class WBK_Google_Calendar_Processor extends WBK_Connected_Calendar_Processor
             $event_id_field_names = ["appointment_gg_event_id", "gg_event_id"];
         }
 
+        $this->set_event_booking_id($booking_id);
         $event_data = $this->prepare_event_data_from_booking($booking_id);
 
         if (is_wp_error($event_data)) {
@@ -911,6 +949,14 @@ class WBK_Google_Calendar_Processor extends WBK_Connected_Calendar_Processor
             return new WP_Error("invalid_event_id", "Event ID cannot be empty");
         }
 
+        $allow_delete = $this->apply_before_event_delete($event_id);
+        if (is_wp_error($allow_delete)) {
+            return $allow_delete;
+        }
+        if ($allow_delete === false) {
+            return true;
+        }
+
         // Get access token (will refresh if expired)
         $access_token_result = $this->get_access_token();
 
@@ -960,6 +1006,13 @@ class WBK_Google_Calendar_Processor extends WBK_Connected_Calendar_Processor
                 ],
             );
         }
+
+        do_action(
+            "wbk_after_calendar_event_deleted",
+            $event_id,
+            $this->event_booking_id,
+            $this->get_event_provider_slug(),
+        );
 
         return true;
     }
@@ -1426,9 +1479,14 @@ class WBK_Google_Calendar_Processor extends WBK_Connected_Calendar_Processor
             // Set start timestamp and duration from first booking
             if ($start_timestamp === null) {
                 $start_timestamp = $booking->get_start();
-                $service = new WBK_Service($service_id);
-                if ($service->is_loaded()) {
-                    $duration = $service->get_duration();
+                $booking_duration = (int) $booking->get("duration");
+                if ($booking_duration > 0) {
+                    $duration = $booking_duration;
+                } else {
+                    $service = new WBK_Service($service_id);
+                    if ($service->is_loaded()) {
+                        $duration = $service->get_duration();
+                    }
                 }
             }
         }
@@ -1474,6 +1532,7 @@ class WBK_Google_Calendar_Processor extends WBK_Connected_Calendar_Processor
                     continue;
                 }
                 $processor = new self($calendar_id);
+                $processor->set_event_booking_id($booking->get_id());
                 $result = $processor->delete_calendar_event($event_id);
                 if (is_wp_error($result)) {
                     return $result;
@@ -1485,6 +1544,7 @@ class WBK_Google_Calendar_Processor extends WBK_Connected_Calendar_Processor
                 $last_error = null;
                 foreach ($calendar_ids as $calendar_id) {
                     $processor = new self($calendar_id);
+                    $processor->set_event_booking_id($booking->get_id());
                     $result = $processor->delete_calendar_event($event_id);
                     if (!is_wp_error($result)) {
                         return true;
@@ -1544,6 +1604,7 @@ class WBK_Google_Calendar_Processor extends WBK_Connected_Calendar_Processor
                     continue;
                 }
                 $google = new self($calendar_id);
+                $google->set_event_booking_id($booking->get_id());
                 $google_meet_enabled = false;
                 if ($service && $service->is_loaded()) {
                     $google_meet_enabled =
@@ -1583,6 +1644,7 @@ class WBK_Google_Calendar_Processor extends WBK_Connected_Calendar_Processor
                 $last_error = null;
                 foreach ($calendar_ids as $calendar_id) {
                     $google = new self($calendar_id);
+                    $google->set_event_booking_id($booking->get_id());
                     $google_meet_enabled = false;
                     if ($service && $service->is_loaded()) {
                         $google_meet_enabled =
@@ -1848,6 +1910,7 @@ class WBK_Google_Calendar_Processor extends WBK_Connected_Calendar_Processor
         // Process each calendar
         foreach ($calendar_ids as $calendar_id) {
             $google = new WBK_Google_Calendar_Processor($calendar_id);
+            $google->set_event_booking_id($booking_id);
 
             // Check if Google Meet is enabled for this calendar
             $google_meet_enabled = false;

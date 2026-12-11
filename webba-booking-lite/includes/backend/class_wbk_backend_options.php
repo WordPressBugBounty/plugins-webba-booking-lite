@@ -41,6 +41,15 @@ class WBK_Backend_Options
         }
         global $wp_settings_fields;
         parse_str($_POST["form_data"], $options);
+        $filtered_options = apply_filters(
+            "wbk_options_values_before_save",
+            $options,
+            isset($options["section"]) ? $options["section"] : "",
+            "ajax",
+        );
+        if (is_array($filtered_options) && isset($filtered_options["section"])) {
+            $options = $filtered_options;
+        }
         $settings_fields = $wp_settings_fields["wbk-options"];
         foreach ($settings_fields[$options["section"]] as $field) {
             if (WBK_Options_Processor::is_non_persistent_field($field)) {
@@ -64,7 +73,7 @@ class WBK_Backend_Options
                 date_default_timezone_set("UTC");
             }
         }
-        do_action("wbk_options_saved");
+        do_action("wbk_options_saved", $options["section"], $options);
         WBK_Mixpanel::update_configuration(false);
         wp_send_json_success();
     }
@@ -3462,6 +3471,7 @@ When Disabled: The \'From email\' value is used as the reply-to address for noti
                 "required_plan" => "standard",
                 "tab" => "stripe",
                 "extra" => "backend",
+                'clearable' => true,
             ],
         );
         wbk_opt()->add_option(
@@ -5932,6 +5942,19 @@ When Disabled: The \'From email\' value is used as the reply-to address for noti
         );
 
         wbk_opt()->add_option(
+            'wbk_wording_purchase_package',
+            'text',
+            __('Purchase package', 'webba-booking-lite'),
+            'wbk_translation_settings_section',
+            [
+                'default' => __('Purchase package', 'webba-booking-lite'),
+                'not_translated_title' => 'Purchase package',
+                'popup' => __('Label for the purchase package button', 'webba-booking-lite'),
+                'tab' => 'packages',
+            ],
+        );
+
+        wbk_opt()->add_option(
             "wbk_user_dashboard_packages_title",
             "text",
             __("My Packages title", "webba-booking-lite"),
@@ -7511,6 +7534,71 @@ When Disabled: The \'From email\' value is used as the reply-to address for noti
                 "not_translated_title" => "Please select a time slot for each selected service.",
                 "popup" => __(
                     'Label for "please select a time slot for each selected service" tooltip in the navigation button.',
+                    "webba-booking-lite",
+                ),
+                "tab" => "validation",
+            ],
+        );
+
+        wbk_opt()->add_option(
+            "wbk_wording_select_start_time",
+            "text",
+            __("Start time", "webba-booking-lite"),
+            "wbk_translation_settings_section",
+            [
+                "default" => __("Start time", "webba-booking-lite"),
+                "not_translated_title" => "Start time",
+                "popup" => __("Label for the start time picker.", "webba-booking-lite"),
+                "tab" => "validation",
+            ],
+        );
+
+        wbk_opt()->add_option(
+            "wbk_wording_select_end_time",
+            "text",
+            __("End time", "webba-booking-lite"),
+            "wbk_translation_settings_section",
+            [
+                "default" => __("End time", "webba-booking-lite"),
+                "not_translated_title" => "End time",
+                "popup" => __("Label for the end time picker.", "webba-booking-lite"),
+                "tab" => "validation",
+            ],
+        );
+
+        wbk_opt()->add_option(
+            "wbk_wording_please_select_start_end",
+            "text",
+            __(
+                "Please select a start and end time for each selected service.",
+                "webba-booking-lite",
+            ),
+            "wbk_translation_settings_section",
+            [
+                "default" => __(
+                    "Please select a start and end time for each selected service.",
+                    "webba-booking-lite",
+                ),
+                "not_translated_title" =>
+                    "Please select a start and end time for each selected service.",
+                "popup" => __(
+                    "Validation message when start and end time are required.",
+                    "webba-booking-lite",
+                ),
+                "tab" => "validation",
+            ],
+        );
+
+        wbk_opt()->add_option(
+            "wbk_wording_no_available_time_ranges",
+            "text",
+            __("No available time ranges", "webba-booking-lite"),
+            "wbk_translation_settings_section",
+            [
+                "default" => __("No available time ranges", "webba-booking-lite"),
+                "not_translated_title" => "No available time ranges",
+                "popup" => __(
+                    "Message shown when no start/end ranges are available for the selected day.",
                     "webba-booking-lite",
                 ),
                 "tab" => "validation",

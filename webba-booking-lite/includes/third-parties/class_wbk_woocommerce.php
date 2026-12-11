@@ -60,6 +60,47 @@ function wbK_woocommerce_coupon_is_valid(  $value, $coupon, $discounts  ) {
     return $value;
 }
 
+/**
+ * Booking state applied when a WooCommerce payment is cleared (refund, cancel or item removal).
+ *
+ * @param WBK_Booking $booking  Booking object.
+ * @param string      $status   Default status to apply.
+ * @param string      $context  deleted_item, or the WooCommerce order action name.
+ * @param int         $order_id WooCommerce order ID (0 if unknown).
+ * @return array{status:string,payment_method:string,payment_id:string}
+ */
+function wbk_get_refund_booking_state(
+    $booking,
+    $status,
+    $context,
+    $order_id = 0
+) {
+    $default_state = [
+        'status'         => $status,
+        'payment_method' => '',
+        'payment_id'     => '',
+    ];
+    /**
+     * Filters the booking state applied when a WooCommerce payment is cleared.
+     *
+     * @param array       $state    Keys: status, payment_method, payment_id.
+     * @param WBK_Booking $booking  Booking object.
+     * @param string      $context  deleted_item, or the WooCommerce order action name.
+     * @param int         $order_id WooCommerce order ID (0 if unknown).
+     */
+    $state = apply_filters(
+        'wbk_refund_booking_state',
+        $default_state,
+        $booking,
+        $context,
+        $order_id
+    );
+    if ( !is_array( $state ) ) {
+        return $default_state;
+    }
+    return array_merge( $default_state, $state );
+}
+
 function wbk_delete_order_item(  $item_id  ) {
     $order_item = new WC_Order_Item_Product($item_id);
     $item_meta = wc_get_order_item_meta( $item_id, 'IDs', true );
@@ -83,9 +124,10 @@ function wbk_delete_order_item(  $item_id  ) {
                 if ( !$booking->is_loaded() ) {
                     continue;
                 }
-                $booking->set( 'status', $status );
-                $booking->set( 'payment_method', '' );
-                $booking->set( 'payment_id', '' );
+                $state = wbk_get_refund_booking_state( $booking, $status, 'deleted_item' );
+                $booking->set( 'status', $state['status'] );
+                $booking->set( 'payment_method', $state['payment_method'] );
+                $booking->set( 'payment_id', $state['payment_id'] );
                 $booking->save();
             }
         }
@@ -113,11 +155,32 @@ function wbk_order_cancelled_refunded(  $order_id  ) {
         if ( !$booking->is_loaded() ) {
             continue;
         }
-        $booking->set( 'status', $status );
-        $booking->set( 'payment_method', '' );
-        $booking->set( 'payment_id', '' );
+        $state = wbk_get_refund_booking_state(
+            $booking,
+            $status,
+            ( current_action() ? current_action() : 'woocommerce_order_status_refunded' ),
+            $order_id
+        );
+        $booking->set( 'status', $state['status'] );
+        $booking->set( 'payment_method', $state['payment_method'] );
+        $booking->set( 'payment_id', $state['payment_id'] );
         $booking->save();
     }
+    /**
+     * Fires after bookings of a refunded or cancelled WooCommerce order have been reset.
+     *
+     * @param int    $order_id    WooCommerce order ID.
+     * @param array  $booking_ids Booking IDs affected.
+     * @param string $status      Default status applied to bookings.
+     * @param string $action      WooCommerce action that triggered the handler.
+     */
+    do_action(
+        'wbk_woocommerce_order_refunded',
+        $order_id,
+        $booking_ids,
+        $status,
+        current_action()
+    );
 }
 
 function wbk_display_booking_data_text_cart(  $item_data, $cart_item  ) {
@@ -187,6 +250,21 @@ function wbk_calculate_booking_product_price(  $cart_object  ) {
         foreach ( $cart_object->cart_contents as $key => $value ) {
             if ( !empty( $value['wbk_package_data'] ) && is_array( $value['wbk_package_data'] ) ) {
                 $price = floatval( $value['wbk_package_data']['amount'] ?? 0 );
+                /**
+                 * Filters the WooCommerce cart line price set by Webba Booking.
+                 *
+                 * @param float  $price         Line price.
+                 * @param array  $cart_item     Cart item.
+                 * @param string $cart_item_key Cart item key.
+                 * @param string $context       booking, gift_card or package.
+                 */
+                $price = floatval( apply_filters(
+                    'wbk_woocommerce_cart_line_price',
+                    $price,
+                    $value,
+                    $key,
+                    'package'
+                ) );
                 if ( $price > 0 ) {
                     $value['data']->set_price( $price );
                 }
@@ -194,6 +272,13 @@ function wbk_calculate_booking_product_price(  $cart_object  ) {
             }
             if ( !empty( $value['wbk_gift_card_data'] ) && is_array( $value['wbk_gift_card_data'] ) ) {
                 $price = floatval( $value['wbk_gift_card_data']['amount'] ?? 0 );
+                $price = floatval( apply_filters(
+                    'wbk_woocommerce_cart_line_price',
+                    $price,
+                    $value,
+                    $key,
+                    'gift_card'
+                ) );
                 if ( $price > 0 ) {
                     $value['data']->set_price( $price );
                 }
@@ -259,6 +344,13 @@ function wbk_calculate_booking_product_price(  $cart_object  ) {
                     // ) {
                     // $price -= $payment_details['service_fees'];
                     // }
+                    $price = floatval( apply_filters(
+                        'wbk_woocommerce_cart_line_price',
+                        $price,
+                        $value,
+                        $key,
+                        'booking'
+                    ) );
                     if ( $price == 0 ) {
                         $cart_object->remove_cart_item( $key );
                     }

@@ -61,6 +61,48 @@
             "default_value": "",
             "editable": true
         },
+        "customer_package_first_name": {
+            "type": "string",
+            "input_type": "text",
+            "hidden": false,
+            "title": "First name",
+            "tab": "",
+            "misc": {
+                "tooltip": "Customer first name snapshot."
+            },
+            "required": false,
+            "dependency": [],
+            "default_value": "",
+            "editable": true
+        },
+        "customer_package_last_name": {
+            "type": "string",
+            "input_type": "text",
+            "hidden": false,
+            "title": "Last name",
+            "tab": "",
+            "misc": {
+                "tooltip": "Customer last name snapshot."
+            },
+            "required": false,
+            "dependency": [],
+            "default_value": "",
+            "editable": true
+        },
+        "customer_package_phone": {
+            "type": "string",
+            "input_type": "text",
+            "hidden": false,
+            "title": "Phone",
+            "tab": "",
+            "misc": {
+                "tooltip": "Customer phone snapshot."
+            },
+            "required": false,
+            "dependency": [],
+            "default_value": "",
+            "editable": true
+        },
         "customer_package_total_credits": {
             "type": "string",
             "input_type": "text",

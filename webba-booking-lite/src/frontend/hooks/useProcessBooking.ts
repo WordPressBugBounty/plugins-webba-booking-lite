@@ -212,6 +212,7 @@ export const useProcessBooking = () => {
                         },
                     },
                     redirectUrl,
+                    successRedirectUrl: preset?.settings?.stripe_redirect_url,
                     submitStripePayment,
                     submitStripeSetup,
                 })

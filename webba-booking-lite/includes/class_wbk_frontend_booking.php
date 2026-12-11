@@ -348,14 +348,26 @@ class WBK_Frontend_Booking
 
     public function wbk_shc_webbabooking($attr)
     {
-        extract(shortcode_atts(['service' => '0'], $attr));
-        extract(shortcode_atts(['units' => 'no'], $attr));
-        extract(shortcode_atts(['category' => '0'], $attr));
-        extract(shortcode_atts(['category_list' => 'no'], $attr));
-        extract(shortcode_atts(['location' => '0'], $attr));
-        extract(shortcode_atts(['staff' => '0'], $attr));
-        extract(shortcode_atts(['compatibility' => 'no'], $attr));
-        extract(shortcode_atts(['hide_category' => 'no'], $attr));
+        $default_atts = [
+            'service' => '0',
+            'units' => 'no',
+            'category' => '0',
+            'category_list' => 'no',
+            'location' => '0',
+            'staff' => '0',
+            'compatibility' => 'no',
+            'hide_category' => 'no',
+        ];
+        $atts = apply_filters(
+            'wbk_shortcode_atts',
+            shortcode_atts($default_atts, $attr),
+            'webbabooking',
+            $attr
+        );
+        if (!is_array($atts)) {
+            $atts = shortcode_atts($default_atts, $attr);
+        }
+        extract(array_merge($default_atts, array_intersect_key($atts, $default_atts)));
 
         $tracking_service = $service;
         if ($category > 0) {
@@ -450,8 +462,15 @@ class WBK_Frontend_Booking
         return $found;
     }
 
-    public function wbk_user_dashboard_shortcode()
+    public function wbk_user_dashboard_shortcode($attr = [])
     {
+        $atts = apply_filters(
+            'wbk_shortcode_atts',
+            shortcode_atts([], $attr),
+            'webba_user_dashboard',
+            $attr
+        );
+        $atts = is_array($atts) ? $atts : [];
         if (
             get_option('wbk_initial_dashboard_shortcode_tracked', '') !=
             'true'
@@ -467,7 +486,7 @@ class WBK_Frontend_Booking
         }
         return WBK_Renderer::load_template(
             'frontend_v6/user_dashboard',
-            [],
+            $atts,
             false
         );
     }
@@ -539,20 +558,32 @@ class WBK_Frontend_Booking
         return $url;
     }
 
-    public function wbk_gift_card_shortcode()
+    public function wbk_gift_card_shortcode($attr = [])
     {
+        $atts = apply_filters(
+            'wbk_shortcode_atts',
+            shortcode_atts([], $attr),
+            'webba_gc',
+            $attr
+        );
         return WBK_Renderer::load_template(
             'frontend_v6/gift_card',
-            [],
+            is_array($atts) ? $atts : [],
             false
         );
     }
 
-    public function wbk_packages_shortcode()
+    public function wbk_packages_shortcode($attr = [])
     {
+        $atts = apply_filters(
+            'wbk_shortcode_atts',
+            shortcode_atts([], $attr),
+            'webba_packages',
+            $attr
+        );
         return WBK_Renderer::load_template(
             'frontend_v6/packages',
-            [],
+            is_array($atts) ? $atts : [],
             false
         );
     }

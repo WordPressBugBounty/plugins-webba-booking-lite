@@ -132,7 +132,7 @@
             "title": "Duration",
             "tab": "availability",
             "misc": {
-                "tooltip": "Enter the duration of each booking.",
+                "tooltip": "Enter the duration of each booking. When Time selection is set to Start and end time, this is the minimum booking length.",
                 "sub_type": "duration"
             },
             "required": true,
@@ -415,6 +415,24 @@
             "default_value": "duration",
             "editable": true
         },
+        "service_time_selection": {
+            "type": "string",
+            "input_type": "radio",
+            "hidden": true,
+            "title": "Time selection",
+            "tab": "availability",
+            "misc": {
+                "tooltip": "Choose how customers pick a time. Fixed time slots uses the classic slot grid. Start and end lets customers choose a start and end time (one booking with custom duration).",
+                "options": {
+                    "timeslots": "Fixed time slots",
+                    "start_end": "Start and end time"
+                }
+            },
+            "required": false,
+            "dependency": [],
+            "default_value": "timeslots",
+            "editable": true
+        },
         "service_limited_timeslot": {
             "type": "string",
             "input_type": "checkbox",
@@ -425,7 +443,14 @@
                 "yes": "Yes",
                 "tooltip": "When enabled, customers will be required to book more than 1 time slot",
                 "required_plan": "standard",
-                "available_in_old_free": true
+                "available_in_old_free": true,
+                "hide": [
+                    [
+                        "time_selection",
+                        "=",
+                        "timeslots"
+                    ]
+                ]
             },
             "required": false,
             "dependency": [],
@@ -446,6 +471,11 @@
                         "limited_timeslot",
                         "=",
                         "yes"
+                    ],
+                    [
+                        "time_selection",
+                        "=",
+                        "timeslots"
                     ]
                 ],
                 "min_field": "multi_mode_low_limit",
@@ -471,6 +501,11 @@
                         "limited_timeslot",
                         "=",
                         "yes"
+                    ],
+                    [
+                        "time_selection",
+                        "=",
+                        "timeslots"
                     ]
                 ],
                 "hidden": true,
@@ -495,6 +530,11 @@
                         "limited_timeslot",
                         "=",
                         "yes"
+                    ],
+                    [
+                        "time_selection",
+                        "=",
+                        "timeslots"
                     ]
                 ],
                 "required_plan": "standard"
@@ -632,6 +672,28 @@
             "required": false,
             "dependency": [],
             "default_value": "10",
+            "editable": true
+        },
+        "service_time_range_pricing_notice": {
+            "type": "string",
+            "input_type": "notice",
+            "hidden": true,
+            "title": "Time range pricing",
+            "tab": "pricing",
+            "misc": {
+                "tooltip": "Price is set per duration unit. Current duration: <strong>#duration</strong>. Longer bookings are charged proportionally (price \u00d7 booked length \u00f7 duration).",
+                "interpolate_duration": true,
+                "hide": [
+                    [
+                        "time_selection",
+                        "=",
+                        "start_end"
+                    ]
+                ]
+            },
+            "required": false,
+            "dependency": [],
+            "default_value": "",
             "editable": true
         },
         "service_price": {

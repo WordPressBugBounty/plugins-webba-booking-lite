@@ -311,7 +311,10 @@ class WBK_Model
             "duration",
             "availability",
             [
-                "tooltip" => __("Enter the duration of each booking.", "webba-booking-lite"),
+                "tooltip" => __(
+                    "Enter the duration of each booking. When Time selection is set to Start and end time, this is the minimum booking length.",
+                    "webba-booking-lite",
+                ),
                 "sub_type" => "duration",
             ],
             "30",
@@ -621,6 +624,29 @@ class WBK_Model
             false,
         );
 
+        // Time selection mode: fixed slots vs start & end pickers
+        $table->add_field(
+            "service_time_selection",
+            "time_selection",
+            __("Time selection", "webba-booking-lite"),
+            "radio",
+            "availability",
+            [
+                "tooltip" => __(
+                    "Choose how customers pick a time. Fixed time slots uses the classic slot grid. Start and end lets customers choose a start and end time (one booking with custom duration).",
+                    "webba-booking-lite",
+                ),
+                "options" => [
+                    "timeslots" => __("Fixed time slots", "webba-booking-lite"),
+                    "start_end" => __("Start and end time", "webba-booking-lite"),
+                ],
+            ],
+            "timeslots",
+            true,
+            false,
+            false,
+        );
+
         // Require customers to book several time slots
         $table->add_field(
             "service_limited_timeslot",
@@ -636,6 +662,7 @@ class WBK_Model
                 ),
                 "required_plan" => "standard", // TIER 2
                 "available_in_old_free" => true,
+                "hide" => [["time_selection", "=", "timeslots"]],
             ],
             "",
             true,
@@ -655,7 +682,10 @@ class WBK_Model
                     "Minimum number of time slots required to make a booking.",
                     "webba-booking-lite",
                 ),
-                "hide" => [["limited_timeslot", "=", "yes"]],
+                "hide" => [
+                    ["limited_timeslot", "=", "yes"],
+                    ["time_selection", "=", "timeslots"],
+                ],
                 "min_field" => "multi_mode_low_limit",
                 "max_field" => "multi_mode_limit",
                 "required_plan" => "standard", // TIER 2
@@ -678,7 +708,10 @@ class WBK_Model
                     "Maximum number of time slots allowed to make a booking.",
                     "webba-booking-lite",
                 ),
-                "hide" => [["limited_timeslot", "=", "yes"]],
+                "hide" => [
+                    ["limited_timeslot", "=", "yes"],
+                    ["time_selection", "=", "timeslots"],
+                ],
                 "hidden" => true,
                 "required_plan" => "standard", // TIER 2
             ],
@@ -704,7 +737,10 @@ class WBK_Model
                     "Customers must book continuous back-to-back time slots for longer sessions.",
                     "webba-booking-lite",
                 ),
-                "hide" => [["limited_timeslot", "=", "yes"]],
+                "hide" => [
+                    ["limited_timeslot", "=", "yes"],
+                    ["time_selection", "=", "timeslots"],
+                ],
                 "required_plan" => "standard", // TIER 2
             ],
             "",
@@ -819,6 +855,26 @@ class WBK_Model
         );
 
         // ========== PRICING TAB ==========
+        // Notice for start/end time selection pricing
+        $table->add_field(
+            "service_time_range_pricing_notice",
+            "time_range_pricing_notice",
+            __("Time range pricing", "webba-booking-lite"),
+            "notice",
+            "pricing",
+            [
+                "tooltip" => __(
+                    "Price is set per duration unit. Current duration: <strong>#duration</strong>. Longer bookings are charged proportionally (price × booked length ÷ duration).",
+                    "webba-booking-lite",
+                ),
+                "interpolate_duration" => true,
+                "hide" => [["time_selection", "=", "start_end"]],
+            ],
+            "",
+            true,
+            false,
+            false,
+        );
         // Price
         $tooltip = __(
             'Set the service price. Leaving it as 0, will show price as "Free" in the booking form.',
@@ -1940,7 +1996,7 @@ class WBK_Model
         // Bookings (ex Appointments)
         $time_format = WBK_Date_Time_Utils::get_time_format();
 
-        $allowed_fields = apply_filters("webba_booking_bookings_table_allowed_filters", [
+        $allowed_fields = apply_filters("wbk_bookings_table_allowed_filters", [
             "id",
             "name",
             "duration",
@@ -1951,6 +2007,13 @@ class WBK_Model
             "staff_member_id",
             "phone",
         ]);
+        /**
+         * @deprecated Use wbk_bookings_table_allowed_filters instead.
+         */
+        $allowed_fields = apply_filters(
+            "webba_booking_bookings_table_allowed_filters",
+            $allowed_fields,
+        );
 
         $table = new WbkData\Model($db_prefix . "wbk_appointments");
 
@@ -3501,7 +3564,7 @@ class WBK_Model
             [
                 "yes" => __("Yes", "webba-booking-lite"),
                 "tooltip" => __(
-                    "Allow this package for all services. Uncheck to choose specific services.",
+                    "Allow this package for all services that support packages. Services using start and end time selection are excluded.",
                     "webba-booking-lite",
                 ),
             ],
@@ -3519,10 +3582,10 @@ class WBK_Model
             "details",
             [
                 "tooltip" => __(
-                    "Services that can be booked with this package.",
+                    "Services that can be booked with this package. Services using start and end time selection are not listed.",
                     "webba-booking-lite",
                 ),
-                "items" => WBK_Model_Utils::get_services(),
+                "items" => WBK_Model_Utils::get_package_eligible_services(),
                 "multiple" => true,
                 "options" => "services",
             ],
@@ -3868,7 +3931,7 @@ class WBK_Model
             "",
             [
                 "tooltip" => __("WordPress user who owns this package.", "webba-booking-lite"),
-                "items" => WBK_User_Utils::get_none_admin_wp_users(),
+                "items" => WBK_User_Utils::get_wp_users(),
                 "options" => "backend",
             ],
             null,
@@ -3886,6 +3949,51 @@ class WBK_Model
             [
                 "tooltip" => __("Customer email snapshot.", "webba-booking-lite"),
                 "sub_type" => "email",
+            ],
+            "",
+            true,
+            true,
+            false,
+        );
+
+        $table->add_field(
+            "customer_package_first_name",
+            "first_name",
+            __("First name", "webba-booking-lite"),
+            "text",
+            "",
+            [
+                "tooltip" => __("Customer first name snapshot.", "webba-booking-lite"),
+            ],
+            "",
+            true,
+            true,
+            false,
+        );
+
+        $table->add_field(
+            "customer_package_last_name",
+            "last_name",
+            __("Last name", "webba-booking-lite"),
+            "text",
+            "",
+            [
+                "tooltip" => __("Customer last name snapshot.", "webba-booking-lite"),
+            ],
+            "",
+            true,
+            true,
+            false,
+        );
+
+        $table->add_field(
+            "customer_package_phone",
+            "phone",
+            __("Phone", "webba-booking-lite"),
+            "text",
+            "",
+            [
+                "tooltip" => __("Customer phone snapshot.", "webba-booking-lite"),
             ],
             "",
             true,

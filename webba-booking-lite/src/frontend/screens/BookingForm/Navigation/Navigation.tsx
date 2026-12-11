@@ -27,7 +27,12 @@ export const Navigation = ({
     return (
         <div className={'wbk_navigation__wrapper'}>
             {currentIndex !== 0 && (
-                <Button onClick={goBack} type="generic" svgIcon={GoBackIcon}>
+                <Button
+                    onClick={goBack}
+                    type="generic"
+                    svgIcon={GoBackIcon}
+                    immediate
+                >
                     {wording?.back || 'Back'}
                 </Button>
             )}

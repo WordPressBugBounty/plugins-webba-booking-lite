@@ -20,6 +20,17 @@ import { ReactComponent as PersonIcon } from '../../../../../public/images/icon-
 import { ReactComponent as MapPinIcon } from '../../../../../public/images/icon-map-pin.svg'
 import type { IThankYouExtraRow } from './types'
 import { normalizeToUnixSeconds } from '../../../lib/utils'
+import { Button } from '../../../components/Button/Button'
+import { isHidePriceEnabled } from '../../../lib/hidePrice/areAllSelectedPricesHidden'
+import {
+    hidePriceSourcesFromBookingData,
+    isPaymentBookingItem,
+    resolvePaymentItemHidePrice,
+    shouldShowCostBreakdown,
+    visibleCostBreakdownItems,
+} from '../../../lib/costBreakdown/paidCostItems'
+
+const { render } = wp.element
 
 interface ThankYouProps {
     bookingDetails?: any
@@ -38,9 +49,21 @@ export const ThankYou = ({
         preset,
         userTimezone,
         formData,
+        openedFromDashboard,
     } = useBookingContext()
     const wording = useWording()
     const settings = preset?.settings
+
+    const returnToDashboard = useCallback(async () => {
+        const dashboardRoot = document.getElementById('wbk_user_dashboard')
+        if (!dashboardRoot) {
+            return
+        }
+        const { UserDashboard } = await import(
+            '../../UserDashboard/UserDashboard'
+        )
+        render(<UserDashboard />, dashboardRoot)
+    }, [])
     const selectedServices = useMemo(
         () => services.filter(({ selected }) => selected),
         [services]
@@ -145,7 +168,21 @@ export const ThankYou = ({
         ) {
             return null
         }
-        const durationMinutes = Number(firstService.duration) || 60
+        const rangePlace = firstService.places?.[0]
+        const rangeDuration =
+            rangePlace?.end_time != null &&
+            rangePlace?.timeslot != null &&
+            Number(rangePlace.end_time) > Number(rangePlace.timeslot)
+                ? Math.round(
+                      (Number(rangePlace.end_time) -
+                          Number(rangePlace.timeslot)) /
+                          60
+                  )
+                : null
+        const durationMinutes =
+            rangeDuration != null && rangeDuration > 0
+                ? rangeDuration
+                : Number(firstService.duration) || 60
         return {
             time: firstCart.time,
             duration: durationMinutes,
@@ -409,11 +446,18 @@ export const ThankYou = ({
             ? service.places.length
             : 1
         const fallbackPrice = servicePrice * quantity * numPlaces
+        const hidePrice =
+            isHidePriceEnabled(service.hide_price) ||
+            matchedAmountItems.some((item: IAmountItem) =>
+                isHidePriceEnabled(item?.hide_price)
+            )
         return {
             name: service.label,
             price: amountDataPrice > 0 ? amountDataPrice : fallbackPrice,
             priceFromAmountData: amountDataPrice,
             priceFallback: fallbackPrice,
+            hidePrice,
+            isBooking: true,
             staffMemberName: getStaffNameById(service.staffId),
             locationName: getLocationNameById(
                 (service as any).locationId ??
@@ -444,19 +488,30 @@ export const ThankYou = ({
             bookingData.payment_details.prices || []
         const quantities = bookingData.payment_details.quantities || []
         const paymentItems = bookingData.payment_details.items || []
+        const hidePriceSources = [
+            selectedServices,
+            Array.isArray(preset?.services) ? preset.services : [],
+            hidePriceSourcesFromBookingData(bookingData.booking_data),
+        ]
         costItems = names.map((name: string, idx: number) => {
             const price =
                 Number(prices[idx] || 0) * Number(quantities[idx] || 1)
-            const staffMemberId = paymentItems[idx]?.staff_member
+            const paymentItem = paymentItems[idx]
+            const staffMemberId = paymentItem?.staff_member
             const locationId =
-                paymentItems[idx]?.location_id ??
-                paymentItems[idx]?.location ??
+                paymentItem?.location_id ??
+                paymentItem?.location ??
                 formData?.location
             return {
                 name,
                 price,
                 priceFromAmountData: price,
                 priceFallback: price, // fallback is not meaningful here, but keep shape
+                hidePrice: resolvePaymentItemHidePrice(
+                    paymentItem,
+                    hidePriceSources
+                ),
+                isBooking: isPaymentBookingItem(paymentItem),
                 staffMemberName:
                     staffMemberId !== null && staffMemberId !== undefined
                         ? getStaffNameById(staffMemberId)
@@ -469,6 +524,9 @@ export const ThankYou = ({
         })
         totalAmount = Number(bookingData.payment_details.to_pay_total)
     }
+
+    const showCostBreakdown = shouldShowCostBreakdown(costItems, totalAmount)
+    const visibleCostItems = visibleCostBreakdownItems(costItems)
 
     const thankYouContent = (
         <div className={'wbk_thank_you__inner-wrapper'}>
@@ -516,13 +574,14 @@ export const ThankYou = ({
                             // )
                         )}
                     </div>
+                    {showCostBreakdown && (
                     <div className={'wbk_thank_you__panel-wrapper'}>
                         <h4>
                             {wording?.cost_breakdown ||
                                 __('Cost Breakdown', 'webba-booking-lite')}
                         </h4>
                         <div className={'wbk_thank_you__cart-items'}>
-                            {costItems.map((item, idx) => (
+                            {visibleCostItems.map((item, idx) => (
                                 <div
                                     className={
                                         'wbk_thank_you__cart-items__item'
@@ -739,6 +798,7 @@ export const ThankYou = ({
                             )}
                         </div>
                     </div>
+                    )}
                     <AddToCalendar
                         bookingData={bookingData}
                         userTimezone={userTimezone}
@@ -761,6 +821,19 @@ export const ThankYou = ({
                                 />
                             </FormNotice>
                         )}
+                    {openedFromDashboard && (
+                        <div className="wbk_thank_you__dashboard-return">
+                            <Button
+                                type="secondary"
+                                onClick={returnToDashboard}
+                            >
+                                {__(
+                                    'Return to dashboard',
+                                    'webba-booking-lite'
+                                )}
+                            </Button>
+                        </div>
+                    )}
                 </div>
     )
 

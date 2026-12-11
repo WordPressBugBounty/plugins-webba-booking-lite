@@ -216,6 +216,12 @@ export const PackagePaymentStep = () => {
                 </div>
             )}
 
+            {paymentMethods.length === 0 && (
+                <p className="wbk_step__payment-summary">
+                    {__('Loading payment methods...', 'webba-booking-lite')}
+                </p>
+            )}
+
             {paymentMethods.length > 1 && (
                 <PaymentSelector
                     selectedMethod={paymentMethod}

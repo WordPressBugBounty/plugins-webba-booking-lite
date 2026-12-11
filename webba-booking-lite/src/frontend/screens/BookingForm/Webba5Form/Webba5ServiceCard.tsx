@@ -11,6 +11,7 @@ export const Webba5ServiceCard = ({
     description,
     selected,
     onSelect,
+    footer,
     children,
 }: IWebba5ServiceCardProps) => {
     const [descriptionOpen, setDescriptionOpen] = useState(false)
@@ -103,6 +104,7 @@ export const Webba5ServiceCard = ({
                     )}
                 </div>
             )}
+            {footer}
             {selected && children}
         </div>
     )

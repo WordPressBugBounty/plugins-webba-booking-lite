@@ -130,7 +130,11 @@ export const Bookings = () => {
     }
     const renderBookingForm = useCallback(() => {
         render(
-            <BookingFormProvider attrService={'0'} attrCategory={'0'}>
+            <BookingFormProvider
+                attrService={'0'}
+                attrCategory={'0'}
+                openedFromDashboard
+            >
                 <BookingForm />
             </BookingFormProvider>,
             document.getElementById('wbk_user_dashboard')

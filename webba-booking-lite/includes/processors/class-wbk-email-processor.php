@@ -12,6 +12,21 @@ class WBK_Email_Processor {
         if ( !$booking->is_loaded() ) {
             return;
         }
+        /**
+         * Filters whether booking emails should be sent for the given trigger.
+         *
+         * @param bool   $should_send Whether to send the emails.
+         * @param array  $bookings    Booking IDs.
+         * @param string $trigger     Email trigger.
+         */
+        if ( !apply_filters(
+            "wbk_should_send_email",
+            true,
+            $bookings,
+            $trigger
+        ) ) {
+            return;
+        }
         WBK_Model_Utils::switch_locale_by_booking_id( $bookings[0] );
         $filter_service = null;
         $filter_unit = null;
@@ -32,7 +47,24 @@ class WBK_Email_Processor {
         } else {
             return;
         }
-        $headers[] = "From: " . stripslashes( get_option( "wbk_from_name" ) ) . " <" . get_option( "wbk_from_email" ) . ">";
+        $from_header = "From: " . stripslashes( get_option( "wbk_from_name" ) ) . " <" . get_option( "wbk_from_email" ) . ">";
+        /**
+         * Filters the "From" header used for booking emails.
+         *
+         * @param string $from_header Full header string, e.g. "From: Name <email>".
+         * @param array  $bookings    Booking IDs.
+         * @param string $trigger     Email trigger.
+         */
+        $from_header = apply_filters(
+            "wbk_email_from",
+            $from_header,
+            $bookings,
+            $trigger
+        );
+        $headers = [];
+        if ( is_string( $from_header ) && $from_header !== "" ) {
+            $headers[] = $from_header;
+        }
         $attachments = [];
         $queue = [];
         $email_templates = WBK_Model_Utils::get_email_templates(
@@ -41,6 +73,26 @@ class WBK_Email_Processor {
             $filter_service,
             $filter_unit
         );
+        /**
+         * Filters the email templates (ID => name) used for the trigger.
+         *
+         * @param array    $email_templates Templates keyed by ID.
+         * @param string   $trigger         Email trigger.
+         * @param array    $bookings        Booking IDs.
+         * @param int|null $filter_service  Service ID used for template lookup.
+         * @param int|null $filter_unit     Unit ID used for template lookup.
+         */
+        $email_templates = apply_filters(
+            "wbk_email_templates",
+            $email_templates,
+            $trigger,
+            $bookings,
+            $filter_service,
+            $filter_unit
+        );
+        if ( !is_array( $email_templates ) ) {
+            $email_templates = [];
+        }
         foreach ( $email_templates as $id => $name ) {
             $et = new WBK_Email_Template($id);
             if ( !$et->is_loaded() ) {
@@ -67,6 +119,24 @@ class WBK_Email_Processor {
                 continue;
             }
             $recipients = array_map( "strval", $recipients );
+            /**
+             * Filters the recipient roles (admin, customer, group) of a template.
+             *
+             * @param array  $recipients  Recipient roles.
+             * @param int    $template_id Email template ID.
+             * @param array  $bookings    Booking IDs.
+             * @param string $trigger     Email trigger.
+             */
+            $recipients = apply_filters(
+                "wbk_email_recipients",
+                $recipients,
+                $id,
+                $bookings,
+                $trigger
+            );
+            if ( !is_array( $recipients ) || count( $recipients ) === 0 ) {
+                continue;
+            }
             $invoice_pdf = "";
             if ( $et->get( "attach_invoice" ) == "yes" && WBK_Feature_Gate::have_required_plan( "premium" ) ) {
                 $invoice_pdf = self::generate_pdf_invoice( $bookings );
@@ -115,6 +185,61 @@ class WBK_Email_Processor {
                 } else {
                     continue;
                 }
+                /**
+                 * Filters the resolved recipient email addresses.
+                 *
+                 * @param array  $recipient_addresses Email addresses.
+                 * @param string $recipient           Recipient role.
+                 * @param int    $template_id         Email template ID.
+                 * @param array  $bookings            Booking IDs.
+                 * @param string $trigger             Email trigger.
+                 */
+                $recipient_addresses = apply_filters(
+                    "wbk_email_recipient_addresses",
+                    $recipient_addresses,
+                    $recipient,
+                    $id,
+                    $bookings,
+                    $trigger
+                );
+                if ( !is_array( $recipient_addresses ) ) {
+                    continue;
+                }
+                $recipient_addresses = array_values( $recipient_addresses );
+                /**
+                 * Filters the email subject for a recipient.
+                 *
+                 * @param string $subject     Subject with placeholders processed.
+                 * @param array  $bookings    Booking IDs.
+                 * @param string $trigger     Email trigger.
+                 * @param int    $template_id Email template ID.
+                 * @param string $recipient   Recipient role.
+                 */
+                $item_subject = apply_filters(
+                    "wbk_email_subject",
+                    $subject,
+                    $bookings,
+                    $trigger,
+                    $id,
+                    $recipient
+                );
+                /**
+                 * Filters the email message for a recipient.
+                 *
+                 * @param string $message     Message with placeholders processed.
+                 * @param array  $bookings    Booking IDs.
+                 * @param string $trigger     Email trigger.
+                 * @param int    $template_id Email template ID.
+                 * @param string $recipient   Recipient role.
+                 */
+                $item_message = apply_filters(
+                    "wbk_email_message",
+                    $message,
+                    $bookings,
+                    $trigger,
+                    $id,
+                    $recipient
+                );
                 $pdf_attachement = WBK_Gift_Card_Design::resolve_attachment_html( $et->get( "pdf_attachment" ) );
                 if ( $pdf_attachement != "" && WBK_Feature_Gate::have_required_plan( "premium" ) ) {
                     $pdf_attachement = WBK_Translation_Processor::translate_string( "webba_email_template_pdf_" . $id, $pdf_attachement );
@@ -130,47 +255,230 @@ class WBK_Email_Processor {
                     $item_attachments = $attachments;
                     if ( ($recipient == "customer" || $recipient == "group") && $trigger == "booking_paid" ) {
                         $item_attachments = apply_filters(
+                            "wbk_payment_notification_attachments",
+                            $item_attachments,
+                            $bookings,
+                            $email
+                        );
+                        /**
+                         * @deprecated Use wbk_payment_notification_attachments instead.
+                         */
+                        $item_attachments = apply_filters(
                             "wbk_payment_notification_attachmets",
                             $item_attachments,
                             $bookings,
                             $email
                         );
                     }
+                    /**
+                     * Filters the attachments of an email (all triggers).
+                     *
+                     * @param array  $attachments Attachment file paths.
+                     * @param array  $bookings    Booking IDs.
+                     * @param string $trigger     Email trigger.
+                     * @param string $recipient   Recipient role.
+                     * @param string $email       Recipient email address.
+                     * @param int    $template_id Email template ID.
+                     */
+                    $item_attachments = apply_filters(
+                        "wbk_email_attachments",
+                        $item_attachments,
+                        $bookings,
+                        $trigger,
+                        $recipient,
+                        $email,
+                        $id
+                    );
+                    if ( !is_array( $item_attachments ) ) {
+                        $item_attachments = [];
+                    }
                     $queue_item = [
-                        "address" => $email,
-                        "message" => $message,
-                        "subject" => $subject,
-                        "headers" => $item_header,
+                        "address"     => $email,
+                        "message"     => $item_message,
+                        "subject"     => $item_subject,
+                        "headers"     => $item_header,
+                        "template_id" => $id,
+                        "recipient"   => $recipient,
                     ];
                     if ( count( $item_attachments ) > 0 ) {
                         $queue_item["attachments"] = $item_attachments;
+                    }
+                    /**
+                     * Filters a single queued email. Return null to skip it.
+                     *
+                     * @param array|null $queue_item  Queue item (address, message, subject, headers, attachments, template_id, recipient).
+                     * @param array      $bookings    Booking IDs.
+                     * @param string     $trigger     Email trigger.
+                     * @param int        $template_id Email template ID.
+                     * @param string     $recipient   Recipient role.
+                     */
+                    $queue_item = apply_filters(
+                        "wbk_email_queue_item",
+                        $queue_item,
+                        $bookings,
+                        $trigger,
+                        $id,
+                        $recipient
+                    );
+                    if ( !is_array( $queue_item ) ) {
+                        continue;
                     }
                     $queue[] = $queue_item;
                 }
             }
         }
+        /**
+         * Filters the whole email queue before sending.
+         *
+         * @param array  $queue    Queue items.
+         * @param array  $bookings Booking IDs.
+         * @param string $trigger  Email trigger.
+         */
+        $queue = apply_filters(
+            "wbk_email_queue",
+            $queue,
+            $bookings,
+            $trigger
+        );
+        if ( !is_array( $queue ) ) {
+            return;
+        }
         foreach ( $queue as $notification ) {
             if ( WBK_Validator::check_string_size( $notification["message"], 1, 50000 ) && WBK_Validator::check_string_size( $notification["subject"], 1, 200 ) ) {
-                add_filter( "wp_mail_content_type", "wbk_wp_mail_content_type" );
-                if ( isset( $notification["attachments"] ) && count( $notification["attachments"] ) > 0 ) {
-                    wp_mail(
-                        $notification["address"],
-                        $notification["subject"],
-                        $notification["message"],
-                        array_merge( $headers, $notification["headers"] ),
-                        $notification["attachments"]
-                    );
-                } else {
-                    wp_mail(
-                        $notification["address"],
-                        $notification["subject"],
-                        $notification["message"],
-                        array_merge( $headers, $notification["headers"] )
-                    );
-                }
-                remove_filter( "wp_mail_content_type", "wbk_wp_mail_content_type" );
+                $item_headers = array_merge( $headers, ( isset( $notification["headers"] ) ? (array) $notification["headers"] : [] ) );
+                /**
+                 * Filters the full header list of an email right before it is sent.
+                 *
+                 * @param array  $headers      Headers (global + per item).
+                 * @param array  $notification Queue item.
+                 * @param array  $bookings     Booking IDs.
+                 * @param string $trigger      Email trigger.
+                 */
+                $item_headers = apply_filters(
+                    "wbk_email_headers",
+                    $item_headers,
+                    $notification,
+                    $bookings,
+                    $trigger
+                );
+                self::dispatch_mail(
+                    $notification["address"],
+                    $notification["subject"],
+                    $notification["message"],
+                    $item_headers,
+                    ( isset( $notification["attachments"] ) ? (array) $notification["attachments"] : [] ),
+                    [
+                        "type"        => "booking",
+                        "trigger"     => $trigger,
+                        "bookings"    => $bookings,
+                        "template_id" => $notification["template_id"] ?? null,
+                        "recipient"   => $notification["recipient"] ?? null,
+                    ]
+                );
             }
         }
+    }
+
+    /**
+     * Send one email through wp_mail() with the HTML content type and fire the mail hooks.
+     *
+     * @param string $to          Recipient address.
+     * @param string $subject     Subject.
+     * @param string $message     Message.
+     * @param array  $headers     Headers.
+     * @param array  $attachments Attachment file paths.
+     * @param array  $context     Context (type, trigger, ...).
+     * @return bool Whether wp_mail() reported success.
+     */
+    private static function dispatch_mail(
+        $to,
+        $subject,
+        $message,
+        array $headers,
+        array $attachments,
+        array $context
+    ) : bool {
+        /**
+         * Fires right before wp_mail() is called.
+         *
+         * @param string $to          Recipient address.
+         * @param string $subject     Subject.
+         * @param string $message     Message.
+         * @param array  $headers     Headers.
+         * @param array  $attachments Attachments.
+         * @param array  $context     Context (type: booking|test|gift_card|package, trigger, ...).
+         */
+        do_action(
+            "wbk_before_wp_mail",
+            $to,
+            $subject,
+            $message,
+            $headers,
+            $attachments,
+            $context
+        );
+        add_filter( "wp_mail_content_type", "wbk_wp_mail_content_type" );
+        if ( count( $attachments ) > 0 ) {
+            $sent = wp_mail(
+                $to,
+                $subject,
+                $message,
+                $headers,
+                $attachments
+            );
+        } else {
+            $sent = wp_mail(
+                $to,
+                $subject,
+                $message,
+                $headers
+            );
+        }
+        remove_filter( "wp_mail_content_type", "wbk_wp_mail_content_type" );
+        $sent = (bool) $sent;
+        /**
+         * Fires after wp_mail() returned.
+         *
+         * @param bool   $sent        Whether wp_mail() succeeded.
+         * @param string $to          Recipient address.
+         * @param string $subject     Subject.
+         * @param string $message     Message.
+         * @param array  $headers     Headers.
+         * @param array  $attachments Attachments.
+         * @param array  $context     Context.
+         */
+        do_action(
+            "wbk_after_email_sent",
+            $sent,
+            $to,
+            $subject,
+            $message,
+            $headers,
+            $attachments,
+            $context
+        );
+        if ( !$sent ) {
+            /**
+             * Fires when wp_mail() returned false.
+             *
+             * @param string $to          Recipient address.
+             * @param string $subject     Subject.
+             * @param string $message     Message.
+             * @param array  $headers     Headers.
+             * @param array  $attachments Attachments.
+             * @param array  $context     Context.
+             */
+            do_action(
+                "wbk_email_send_failed",
+                $to,
+                $subject,
+                $message,
+                $headers,
+                $attachments,
+                $context
+            );
+        }
+        return $sent;
     }
 
     public static function arrival_email_send_or_schedule( $booking_id ) {
@@ -288,24 +596,20 @@ class WBK_Email_Processor {
         }
         foreach ( $queue as $notification ) {
             if ( WBK_Validator::check_string_size( $notification["message"], 1, 50000 ) && WBK_Validator::check_string_size( $notification["subject"], 1, 200 ) ) {
-                add_filter( "wp_mail_content_type", "wbk_wp_mail_content_type" );
-                if ( isset( $notification["attachments"] ) && count( $notification["attachments"] ) > 0 ) {
-                    wp_mail(
-                        $notification["address"],
-                        $notification["subject"],
-                        $notification["message"],
-                        $headers,
-                        $notification["attachments"]
-                    );
-                } else {
-                    wp_mail(
-                        $notification["address"],
-                        $notification["subject"],
-                        $notification["message"],
-                        $headers
-                    );
-                }
-                remove_filter( "wp_mail_content_type", "wbk_wp_mail_content_type" );
+                self::dispatch_mail(
+                    $notification["address"],
+                    $notification["subject"],
+                    $notification["message"],
+                    $headers,
+                    ( isset( $notification["attachments"] ) ? (array) $notification["attachments"] : [] ),
+                    [
+                        "type"        => "test",
+                        "trigger"     => $template->get( "type" ),
+                        "bookings"    => $bookings,
+                        "template_id" => $template_id,
+                        "recipient"   => null,
+                    ]
+                );
             }
         }
     }
@@ -693,6 +997,21 @@ class WBK_Email_Processor {
         if ( !$gift_card->is_loaded() ) {
             return false;
         }
+        /**
+         * Filters whether gift card emails should be sent for the trigger.
+         *
+         * @param bool   $should_send  Whether to send the emails.
+         * @param int    $gift_card_id Gift card ID.
+         * @param string $trigger      gift_card_purchased|gift_card_sent.
+         */
+        if ( !apply_filters(
+            "wbk_should_send_gift_card_email",
+            true,
+            intval( $gift_card_id ),
+            $trigger
+        ) ) {
+            return false;
+        }
         $email_templates = WBK_Model_Utils::get_gift_card_email_templates( $trigger, $gift_card );
         if ( count( $email_templates ) === 0 ) {
             return false;
@@ -753,9 +1072,61 @@ class WBK_Email_Processor {
                 $recipient_addresses = array_values( array_filter( array_map( "sanitize_email", $recipient_addresses ), function ( $email ) {
                     return $email !== "" && is_email( $email );
                 } ) );
-                if ( count( $recipient_addresses ) === 0 ) {
+                /**
+                 * Filters the resolved gift card email recipient addresses.
+                 *
+                 * @param array  $recipient_addresses Email addresses.
+                 * @param int    $gift_card_id        Gift card ID.
+                 * @param string $trigger             gift_card_purchased|gift_card_sent.
+                 * @param int    $template_id         Email template ID.
+                 * @param string $recipient           Recipient role.
+                 */
+                $recipient_addresses = apply_filters(
+                    "wbk_gift_card_email_recipients",
+                    $recipient_addresses,
+                    intval( $gift_card_id ),
+                    $trigger,
+                    $id,
+                    $recipient
+                );
+                if ( !is_array( $recipient_addresses ) || count( $recipient_addresses ) === 0 ) {
                     continue;
                 }
+                $recipient_addresses = array_values( $recipient_addresses );
+                /**
+                 * Filters the gift card email subject.
+                 *
+                 * @param string $subject      Subject with placeholders processed.
+                 * @param int    $gift_card_id Gift card ID.
+                 * @param string $trigger      Email trigger.
+                 * @param int    $template_id  Email template ID.
+                 * @param string $recipient    Recipient role.
+                 */
+                $item_subject = apply_filters(
+                    "wbk_gift_card_email_subject",
+                    $subject,
+                    intval( $gift_card_id ),
+                    $trigger,
+                    $id,
+                    $recipient
+                );
+                /**
+                 * Filters the gift card email message.
+                 *
+                 * @param string $message      Message with placeholders processed.
+                 * @param int    $gift_card_id Gift card ID.
+                 * @param string $trigger      Email trigger.
+                 * @param int    $template_id  Email template ID.
+                 * @param string $recipient    Recipient role.
+                 */
+                $item_message = apply_filters(
+                    "wbk_gift_card_email_message",
+                    $message,
+                    intval( $gift_card_id ),
+                    $trigger,
+                    $id,
+                    $recipient
+                );
                 $buyer_design = $gift_card->get( "design" );
                 $buyer_design = ( is_string( $buyer_design ) ? $buyer_design : "" );
                 if ( $trigger == "gift_card_sent" ) {
@@ -771,15 +1142,36 @@ class WBK_Email_Processor {
                         $attachments[] = $pdf_file;
                     }
                 }
+                /**
+                 * Filters the gift card email attachments.
+                 *
+                 * @param array  $attachments  Attachment file paths.
+                 * @param int    $gift_card_id Gift card ID.
+                 * @param string $trigger      Email trigger.
+                 * @param int    $template_id  Email template ID.
+                 * @param string $recipient    Recipient role.
+                 */
+                $item_attachments = apply_filters(
+                    "wbk_gift_card_email_attachments",
+                    $attachments,
+                    intval( $gift_card_id ),
+                    $trigger,
+                    $id,
+                    $recipient
+                );
+                if ( !is_array( $item_attachments ) ) {
+                    $item_attachments = [];
+                }
                 foreach ( $recipient_addresses as $email ) {
                     $queue_item = [
-                        "address" => $email,
-                        "message" => $message,
-                        "subject" => $subject,
-                        "headers" => $item_header,
+                        "address"     => $email,
+                        "message"     => $item_message,
+                        "subject"     => $item_subject,
+                        "headers"     => $item_header,
+                        "template_id" => $id,
                     ];
-                    if ( count( $attachments ) > 0 ) {
-                        $queue_item["attachments"] = $attachments;
+                    if ( count( $item_attachments ) > 0 ) {
+                        $queue_item["attachments"] = $item_attachments;
                     }
                     $queue[] = $queue_item;
                 }
@@ -789,24 +1181,36 @@ class WBK_Email_Processor {
             if ( !WBK_Validator::check_string_size( $notification["message"], 1, 50000 ) || !WBK_Validator::check_string_size( $notification["subject"], 1, 200 ) ) {
                 continue;
             }
-            add_filter( "wp_mail_content_type", "wbk_wp_mail_content_type" );
-            if ( isset( $notification["attachments"] ) && count( $notification["attachments"] ) > 0 ) {
-                wp_mail(
-                    $notification["address"],
-                    $notification["subject"],
-                    $notification["message"],
-                    array_merge( $headers, $notification["headers"] ),
-                    $notification["attachments"]
-                );
-            } else {
-                wp_mail(
-                    $notification["address"],
-                    $notification["subject"],
-                    $notification["message"],
-                    array_merge( $headers, $notification["headers"] )
-                );
-            }
-            remove_filter( "wp_mail_content_type", "wbk_wp_mail_content_type" );
+            $sent = self::dispatch_mail(
+                $notification["address"],
+                $notification["subject"],
+                $notification["message"],
+                array_merge( $headers, $notification["headers"] ),
+                ( isset( $notification["attachments"] ) ? (array) $notification["attachments"] : [] ),
+                [
+                    "type"         => "gift_card",
+                    "trigger"      => $trigger,
+                    "gift_card_id" => intval( $gift_card_id ),
+                    "template_id"  => $notification["template_id"],
+                ]
+            );
+            /**
+             * Fires after a gift card email was handed to wp_mail().
+             *
+             * @param bool   $sent         Whether wp_mail() succeeded.
+             * @param string $to           Recipient address.
+             * @param int    $gift_card_id Gift card ID.
+             * @param string $trigger      Email trigger.
+             * @param int    $template_id  Email template ID.
+             */
+            do_action(
+                "wbk_after_gift_card_email_sent",
+                $sent,
+                $notification["address"],
+                intval( $gift_card_id ),
+                $trigger,
+                $notification["template_id"]
+            );
             $sent_any = true;
         }
         return $sent_any;
@@ -847,6 +1251,21 @@ class WBK_Email_Processor {
         if ( !$package->is_loaded() ) {
             return false;
         }
+        /**
+         * Filters whether package emails should be sent for the trigger.
+         *
+         * @param bool   $should_send Whether to send the emails.
+         * @param int    $package_id  Customer package ID.
+         * @param string $trigger     Package email trigger.
+         */
+        if ( !apply_filters(
+            "wbk_should_send_package_email",
+            true,
+            absint( $package_id ),
+            $trigger
+        ) ) {
+            return false;
+        }
         global $wpdb;
         $table = get_option( "wbk_db_prefix", "" ) . "wbk_email_templates";
         $rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$table} WHERE enabled=%s AND type=%s", "yes", $trigger ), ARRAY_A );
@@ -854,10 +1273,8 @@ class WBK_Email_Processor {
             return false;
         }
         $user = get_userdata( absint( $package->get( "user_id" ) ) );
-        $email = ( $user ? $user->user_email : (string) $package->get( "email" ) );
-        if ( $email === "" || !is_email( $email ) ) {
-            return false;
-        }
+        $customer_email = ( $user ? $user->user_email : (string) $package->get( "email" ) );
+        $customer_name = ( $user ? $user->display_name : "" );
         $headers = ["From: " . stripslashes( get_option( "wbk_from_name" ) ) . " <" . get_option( "wbk_from_email" ) . ">"];
         $sent_any = false;
         foreach ( $rows as $item ) {
@@ -867,18 +1284,137 @@ class WBK_Email_Processor {
             }
             $message = WBK_Placeholder_Processor::process_package_placeholders( (string) $et->get( "template" ), absint( $package_id ) );
             $subject = WBK_Placeholder_Processor::process_package_placeholders( (string) $et->get( "subject" ), absint( $package_id ) );
-            if ( !WBK_Validator::check_string_size( $message, 1, 50000 ) || !WBK_Validator::check_string_size( $subject, 1, 200 ) ) {
-                continue;
+            $recipients = json_decode( $et->get( "recipients" ) );
+            if ( is_string( $recipients ) ) {
+                $recipients = json_decode( $recipients );
             }
-            add_filter( "wp_mail_content_type", "wbk_wp_mail_content_type" );
-            wp_mail(
-                $email,
-                $subject,
-                $message,
-                $headers
-            );
-            remove_filter( "wp_mail_content_type", "wbk_wp_mail_content_type" );
-            $sent_any = true;
+            if ( !$recipients || !is_array( $recipients ) ) {
+                $recipients = ["customer"];
+            }
+            $recipients = array_map( "strval", $recipients );
+            foreach ( $recipients as $recipient ) {
+                $item_header = [];
+                $recipient_addresses = [];
+                if ( $recipient === "admin" ) {
+                    $recipient_addresses[] = get_option( "wbk_super_admin_email", get_option( "admin_email" ) );
+                    if ( get_option( "wbk_email_override_replyto", "true" ) == "true" && $customer_email !== "" && is_email( $customer_email ) ) {
+                        $item_header[] = "Reply-To: " . (( $customer_name !== "" ? $customer_name : $customer_email )) . " <" . $customer_email . ">";
+                    }
+                } elseif ( $recipient === "customer" ) {
+                    $recipient_addresses[] = $customer_email;
+                } else {
+                    continue;
+                }
+                $recipient_addresses = array_values( array_filter( array_map( "sanitize_email", $recipient_addresses ), function ( $email ) {
+                    return $email !== "" && is_email( $email );
+                } ) );
+                /**
+                 * Filters the resolved package email recipient addresses.
+                 *
+                 * @param array  $recipient_addresses Email addresses.
+                 * @param int    $package_id          Customer package ID.
+                 * @param string $trigger             Package email trigger.
+                 * @param int    $template_id         Email template ID.
+                 * @param string $recipient           Recipient role.
+                 */
+                $recipient_addresses = apply_filters(
+                    "wbk_package_email_recipients",
+                    $recipient_addresses,
+                    absint( $package_id ),
+                    $trigger,
+                    absint( $item["id"] ),
+                    $recipient
+                );
+                if ( !is_array( $recipient_addresses ) || count( $recipient_addresses ) === 0 ) {
+                    continue;
+                }
+                /**
+                 * Filters the package email subject.
+                 *
+                 * @param string $subject     Subject with placeholders processed.
+                 * @param int    $package_id  Customer package ID.
+                 * @param string $trigger     Package email trigger.
+                 * @param int    $template_id Email template ID.
+                 * @param string $recipient   Recipient role.
+                 */
+                $item_subject = apply_filters(
+                    "wbk_package_email_subject",
+                    $subject,
+                    absint( $package_id ),
+                    $trigger,
+                    absint( $item["id"] ),
+                    $recipient
+                );
+                /**
+                 * Filters the package email message.
+                 *
+                 * @param string $message     Message with placeholders processed.
+                 * @param int    $package_id  Customer package ID.
+                 * @param string $trigger     Package email trigger.
+                 * @param int    $template_id Email template ID.
+                 * @param string $recipient   Recipient role.
+                 */
+                $item_message = apply_filters(
+                    "wbk_package_email_message",
+                    $message,
+                    absint( $package_id ),
+                    $trigger,
+                    absint( $item["id"] ),
+                    $recipient
+                );
+                if ( !WBK_Validator::check_string_size( $item_message, 1, 50000 ) || !WBK_Validator::check_string_size( $item_subject, 1, 200 ) ) {
+                    continue;
+                }
+                foreach ( $recipient_addresses as $email ) {
+                    /**
+                     * Filters the package email recipient address.
+                     *
+                     * @param string $email      Recipient email address.
+                     * @param int    $package_id Customer package ID.
+                     * @param string $trigger    Package email trigger.
+                     */
+                    $email = apply_filters(
+                        "wbk_package_email_recipient",
+                        $email,
+                        absint( $package_id ),
+                        $trigger
+                    );
+                    if ( !is_string( $email ) || $email === "" || !is_email( $email ) ) {
+                        continue;
+                    }
+                    $sent = self::dispatch_mail(
+                        $email,
+                        $item_subject,
+                        $item_message,
+                        array_merge( $headers, $item_header ),
+                        [],
+                        [
+                            "type"        => "package",
+                            "trigger"     => $trigger,
+                            "package_id"  => absint( $package_id ),
+                            "template_id" => absint( $item["id"] ),
+                        ]
+                    );
+                    /**
+                     * Fires after a package email was handed to wp_mail().
+                     *
+                     * @param bool   $sent        Whether wp_mail() succeeded.
+                     * @param string $email       Recipient email address.
+                     * @param int    $package_id  Customer package ID.
+                     * @param string $trigger     Package email trigger.
+                     * @param int    $template_id Email template ID.
+                     */
+                    do_action(
+                        "wbk_after_package_email_sent",
+                        $sent,
+                        $email,
+                        absint( $package_id ),
+                        $trigger,
+                        absint( $item["id"] )
+                    );
+                    $sent_any = true;
+                }
+            }
         }
         return $sent_any;
     }

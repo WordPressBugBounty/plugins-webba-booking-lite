@@ -22,8 +22,15 @@ import { usePackageScenario } from './usePackageScenario'
 import { PackageSidebar } from './PackageSidebar'
 import { PackageThankYou } from './PackageThankYou'
 import { PackageLoginResponse } from './types'
+import { filterPackageProductsForService } from './utils'
 
-const PackagePurchaseFormInner = () => {
+type PackagePurchaseFormProps = {
+    serviceId?: number | null
+}
+
+const PackagePurchaseFormInner = ({
+    serviceId,
+}: PackagePurchaseFormProps) => {
     const {
         Screen,
         title,
@@ -217,7 +224,12 @@ const PackagePurchaseFormInner = () => {
                     path: '/wbk/v2/get-package-products/',
                 })
                 if (!cancelled) {
-                    setProducts(prodRes?.products || [])
+                    setProducts(
+                        filterPackageProductsForService(
+                            prodRes?.products || [],
+                            serviceId
+                        )
+                    )
                 }
             } catch (e) {
                 // Products errors are handled by empty states.
@@ -231,7 +243,7 @@ const PackagePurchaseFormInner = () => {
         return () => {
             cancelled = true
         }
-    }, [presetReady, isLoggedIn, setProducts])
+    }, [presetReady, isLoggedIn, serviceId, setProducts])
 
     useEffect(() => {
         if (!selectedProductId) {
@@ -395,8 +407,12 @@ const PackagePurchaseFormInner = () => {
     )
 }
 
-export const PackagePurchaseForm = () => (
-    <PackagePurchaseProvider>
-        <PackagePurchaseFormInner />
-    </PackagePurchaseProvider>
-)
+export const PackagePurchaseForm = ({
+    serviceId,
+}: PackagePurchaseFormProps = {}) => {
+    return (
+        <PackagePurchaseProvider>
+            <PackagePurchaseFormInner serviceId={serviceId} />
+        </PackagePurchaseProvider>
+    )
+}

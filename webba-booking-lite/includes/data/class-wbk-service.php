@@ -56,6 +56,15 @@ class WBK_Service extends WBK_Model_Object
      */
     public function get_interval_between()
     {
+        return apply_filters(
+            'wbk_service_interval_between',
+            $this->resolve_interval_between(),
+            $this->get_id()
+        );
+    }
+
+    protected function resolve_interval_between()
+    {
         if (!isset($this->fields['interval_between'])) {
             return 0;
         }
@@ -67,6 +76,15 @@ class WBK_Service extends WBK_Model_Object
      * @return int get duration
      */
     public function get_duration()
+    {
+        return apply_filters(
+            'wbk_service_duration',
+            $this->resolve_duration(),
+            $this->get_id()
+        );
+    }
+
+    protected function resolve_duration()
     {
         if (!isset($this->fields['duration'])) {
             return null;
@@ -83,10 +101,45 @@ class WBK_Service extends WBK_Model_Object
     }
 
     /**
+     * Time selection mode: timeslots (default) or start_end.
+     *
+     * @return string
+     */
+    public function get_time_selection()
+    {
+        $value = isset($this->fields['time_selection'])
+            ? $this->fields['time_selection']
+            : null;
+        if ($value === null || $value === '' || $value === false) {
+            return 'timeslots';
+        }
+        return $value === 'start_end' ? 'start_end' : 'timeslots';
+    }
+
+    /**
+     * Whether customers pick start and end time instead of fixed slots.
+     *
+     * @return bool
+     */
+    public function is_start_end_time_selection()
+    {
+        return $this->get_time_selection() === 'start_end';
+    }
+
+    /**
      * get step
      * @return int step
      */
     public function get_step()
+    {
+        return apply_filters(
+            'wbk_service_step',
+            $this->resolve_step(),
+            $this->get_id()
+        );
+    }
+
+    protected function resolve_step()
     {
         $is_override = $this->get_override_step();
 
@@ -109,6 +162,15 @@ class WBK_Service extends WBK_Model_Object
      * @return int preparation time
      */
     public function get_prepare_time()
+    {
+        return apply_filters(
+            'wbk_service_prepare_time',
+            $this->resolve_prepare_time(),
+            $this->get_id()
+        );
+    }
+
+    protected function resolve_prepare_time()
     {
         if (!isset($this->fields['prepare_time'])) {
             return null;
@@ -170,6 +232,15 @@ class WBK_Service extends WBK_Model_Object
      */
     public function get_business_hours()
     {
+        return apply_filters(
+            'wbk_service_business_hours',
+            $this->resolve_business_hours(),
+            $this->get_id()
+        );
+    }
+
+    protected function resolve_business_hours()
+    {
         $is_override = $this->get_override_availability();
 
         if ($is_override === true && isset($this->fields['business_hours']) && is_string($this->fields['business_hours'])) {
@@ -211,6 +282,15 @@ class WBK_Service extends WBK_Model_Object
      * @return int quantity
      */
     public function get_min_quantity($time = null)
+    {
+        return apply_filters(
+            'wbk_service_min_quantity',
+            $this->resolve_min_quantity($time),
+            $this->get_id(), $time
+        );
+    }
+
+    protected function resolve_min_quantity($time = null)
     {
         if (
             !isset($this->fields['min_quantity']) ||
@@ -299,6 +379,15 @@ class WBK_Service extends WBK_Model_Object
      * @return array date_range
      */
     public function get_availability_range()
+    {
+        return apply_filters(
+            'wbk_service_availability_range',
+            $this->resolve_availability_range(),
+            $this->get_id()
+        );
+    }
+
+    protected function resolve_availability_range()
     {
         if (!isset($this->fields['date_range'])) {
             return null;

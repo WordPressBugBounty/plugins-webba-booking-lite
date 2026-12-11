@@ -20,6 +20,13 @@ import { useWording } from '../../../hooks/useWording'
 import { toZonedTime } from 'date-fns-tz'
 import { fromUnixTime } from 'date-fns'
 import { getNamedTimezoneFromOffset } from '../../../../admin/components/Form/utils/dateTime'
+import {
+    hidePriceSourcesFromBookingData,
+    isPaymentBookingItem,
+    resolvePaymentItemHidePrice,
+    shouldShowCostBreakdown,
+    visibleCostBreakdownItems,
+} from '../../../lib/costBreakdown/paidCostItems'
 const LandingPageInner = ({ token, token_type, action }: ILandingPageProps) => {
     const dispatch = useDispatch(store_name)
     const wording = useWording()
@@ -78,22 +85,33 @@ const LandingPageInner = ({ token, token_type, action }: ILandingPageProps) => {
     const costItems = useMemo(() => {
         const names: string[] = paymentDetails.item_names || []
         const prices: (string | number)[] = paymentDetails.prices || []
-        const quantities: (string | number)[] = paymentDetails.quantities || []
+        const paymentItems = paymentDetails.items || []
+        const hidePriceSources = [
+            Array.isArray(preset?.services) ? preset.services : [],
+            hidePriceSourcesFromBookingData(bookingData),
+        ]
         return names.map((name: string, idx: number) => {
             const price = Number(prices[idx] || 0)
-            const quantity = Number(quantities[idx] || 1)
+            const paymentItem = paymentItems[idx]
             return {
                 name,
                 price,
+                hidePrice: resolvePaymentItemHidePrice(
+                    paymentItem,
+                    hidePriceSources
+                ),
+                isBooking: isPaymentBookingItem(paymentItem),
             }
         })
-    }, [paymentDetails])
+    }, [bookingData, paymentDetails, preset?.services])
 
     const tax =
         paymentDetails.tax_to_pay != null
             ? paymentDetails.tax_to_pay
             : paymentDetails.tax || 0
     const totalAmount = paymentDetails.total || 0
+    const showCostBreakdown = shouldShowCostBreakdown(costItems, totalAmount)
+    const visibleCostItems = visibleCostBreakdownItems(costItems)
 
     // Button click handler
     const handleAction = async () => {
@@ -264,6 +282,7 @@ const LandingPageInner = ({ token, token_type, action }: ILandingPageProps) => {
                                         )}
                                     </div>
                                 )}
+                            {showCostBreakdown && (
                             <div className={'wbk_thank_you__panel-wrapper'}>
                                 <h4>
                                     {wording?.cost_breakdown ||
@@ -273,7 +292,7 @@ const LandingPageInner = ({ token, token_type, action }: ILandingPageProps) => {
                                         )}
                                 </h4>
                                 <div className={'wbk_thank_you__cart-items'}>
-                                    {costItems.map((item, idx) => (
+                                    {visibleCostItems.map((item, idx) => (
                                         <div
                                             className={
                                                 'wbk_thank_you__cart-items__item'
@@ -334,6 +353,7 @@ const LandingPageInner = ({ token, token_type, action }: ILandingPageProps) => {
                                     </div>
                                 </div>
                             </div>
+                            )}
                             {/* Action button after cost breakdown */}
                             {!showHeader && (
                                 <div

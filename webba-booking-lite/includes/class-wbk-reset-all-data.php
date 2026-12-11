@@ -132,6 +132,13 @@ class WBK_Reset_All_Data
             ];
         }
 
+        /**
+         * Fires before all plugin data is reset (e.g. to create a backup).
+         *
+         * @param int $user_id ID of the user performing the reset.
+         */
+        do_action("wbk_reset_all_data_before", get_current_user_id());
+
         $entity_results = self::delete_all_entities();
         $option_results = self::reset_options_to_defaults();
         $errors = [];
@@ -151,7 +158,7 @@ class WBK_Reset_All_Data
 
         $deleted_total = array_sum(array_column($entity_results, "deleted"));
 
-        return [
+        $result = [
             "success" => $errors === [],
             "message" => $errors === []
                 ? sprintf(
@@ -168,6 +175,15 @@ class WBK_Reset_All_Data
             "options_reset" => $option_results["count"],
             "errors" => $errors,
         ];
+
+        /**
+         * Fires after all plugin data was reset.
+         *
+         * @param array $result Reset result (success, message, entities, options_reset, errors).
+         */
+        do_action("wbk_reset_all_data_after", $result);
+
+        return $result;
     }
 
     /**

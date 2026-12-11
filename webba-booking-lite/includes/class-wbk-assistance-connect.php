@@ -670,7 +670,21 @@ class WBK_Assistance_Connect
             $payload["session_id"] = $session_id;
         }
 
-        return $payload;
+        /**
+         * Filters the payload sent to the assistance service.
+         *
+         * @param array  $payload  Assistance payload.
+         * @param string $prompt   User request text.
+         * @param array  $entities Current entities.
+         * @param string $session_id Chat session ID.
+         */
+        return apply_filters(
+            "wbk_assistance_payload",
+            $payload,
+            $prompt,
+            $entities,
+            $session_id
+        );
     }
 
     public static function normalize_session_id(string $session_id): string

@@ -151,16 +151,23 @@ class WBK_Form_Builder_Utils
     public static function get_default_fields(): array
     {
         $form = self::get_default_form();
+        $default_fields = null;
 
         if ($form) {
             $fields = $form->get_fields();
 
             if (is_array($fields) && count($fields) > 0) {
-                return self::apply_field_option_overrides($fields);
+                $default_fields = self::apply_field_option_overrides($fields);
             }
         }
 
-        return self::apply_field_option_overrides(self::get_seed_default_fields());
+        if ($default_fields === null) {
+            $default_fields = self::apply_field_option_overrides(self::get_seed_default_fields());
+        }
+
+        $filtered_fields = apply_filters('wbk_form_default_fields', $default_fields, $form);
+
+        return is_array($filtered_fields) ? $filtered_fields : $default_fields;
     }
 
     /**

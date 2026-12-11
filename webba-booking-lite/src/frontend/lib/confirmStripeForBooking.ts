@@ -1,3 +1,5 @@
+import { redirectToStripeSuccessPage } from './bookingRedirect'
+
 /**
  * Confirm Stripe payment or delayed-charge card setup after create-booking.
  */
@@ -8,6 +10,7 @@ export async function confirmStripeForBooking({
     stripeMode,
     billingDetails,
     redirectUrl,
+    successRedirectUrl,
     submitStripePayment,
     submitStripeSetup,
 }: {
@@ -20,6 +23,7 @@ export async function confirmStripeForBooking({
         address?: Record<string, string | undefined>
     }
     redirectUrl: string
+    successRedirectUrl?: unknown
     submitStripePayment: (
         paymentIntentId: string,
         method: string
@@ -74,6 +78,7 @@ export async function confirmStripeForBooking({
             paymentMethod
         )
         if (response?.status === 'success') {
+            redirectToStripeSuccessPage(successRedirectUrl)
             return { confirmed: true }
         }
         return {

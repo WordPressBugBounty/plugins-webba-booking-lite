@@ -277,6 +277,32 @@ class WBK_Validator
     // check if coupon is applicable
     public static function check_coupon($coupon, $service_ids)
     {
+        $result = self::check_coupon_raw($coupon, $service_ids);
+
+        /**
+         * Filters the result of a coupon check.
+         *
+         * @param array|false $result      [id, amount_fixed, amount_percentage] or false.
+         * @param string      $coupon      Coupon code.
+         * @param array       $service_ids Service IDs the coupon is checked for.
+         */
+        return apply_filters(
+            'wbk_check_coupon_result',
+            $result,
+            $coupon,
+            $service_ids
+        );
+    }
+
+    /**
+     * Check if coupon is applicable (unfiltered result).
+     *
+     * @param string $coupon      Coupon code.
+     * @param array  $service_ids Service IDs.
+     * @return array|false
+     */
+    private static function check_coupon_raw($coupon, $service_ids)
+    {
         if (!WBK_Feature_Gate::have_required_plan('premium')) {
             return false;
         }
@@ -341,6 +367,32 @@ class WBK_Validator
      */
     public static function check_gift_card($code, $service_ids)
     {
+        $result = self::check_gift_card_raw($code, $service_ids);
+
+        /**
+         * Filters the result of a gift card check.
+         *
+         * @param array|false $result      [id, amount, 0, 'gift_card'] or false.
+         * @param string      $code        Gift card code.
+         * @param array       $service_ids Service IDs the gift card is checked for.
+         */
+        return apply_filters(
+            'wbk_check_gift_card_result',
+            $result,
+            $code,
+            $service_ids
+        );
+    }
+
+    /**
+     * Check if a gift card code is applicable (unfiltered result).
+     *
+     * @param string $code        Gift card code.
+     * @param array  $service_ids Service IDs.
+     * @return array|false
+     */
+    private static function check_gift_card_raw($code, $service_ids)
+    {
         if (!WBK_Feature_Gate::have_required_plan('premium')) {
             return false;
         }
@@ -363,6 +415,19 @@ class WBK_Validator
             $result['applicable_for_all_services'] === 'yes';
         if (!$applicable_for_all && !empty($result['services'])) {
             $services = json_decode($result['services']);
+            /**
+             * Filters the service IDs a gift card is applicable for.
+             *
+             * @param array|null $services    Applicable service IDs.
+             * @param array      $result      Gift card row.
+             * @param array      $service_ids Service IDs being checked.
+             */
+            $services = apply_filters(
+                'wbk_gift_card_applicable_services',
+                $services,
+                $result,
+                $service_ids
+            );
             if (is_array($services) && count($services) > 0) {
                 foreach ((array) $service_ids as $service_id) {
                     if (!in_array($service_id, $services)) {
@@ -391,10 +456,24 @@ class WBK_Validator
     {
         $coupon_result = self::check_coupon($code, $service_ids);
         if (is_array($coupon_result)) {
-            return $coupon_result;
+            $result = $coupon_result;
+        } else {
+            $result = self::check_gift_card($code, $service_ids);
         }
 
-        return self::check_gift_card($code, $service_ids);
+        /**
+         * Filters the combined coupon / gift card check result.
+         *
+         * @param array|false $result      Check result or false.
+         * @param string      $code        Coupon or gift card code.
+         * @param array       $service_ids Service IDs.
+         */
+        return apply_filters(
+            'wbk_check_coupon_or_gift_card',
+            $result,
+            $code,
+            $service_ids
+        );
     }
 
     public function getCouponData($coupon_id)

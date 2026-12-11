@@ -141,6 +141,7 @@ export const WaterfallForm = ({
         stripeObj,
         squareObj,
         amountData,
+        forcePackageRedemption,
     } = useBookingContext()
     const { fetchBookingFields, fetchBookingAmounts } = useDispatch(store_name)
     const processBooking = useProcessBooking()
@@ -488,6 +489,9 @@ export const WaterfallForm = ({
     }
 
     const showPaymentStep = useMemo(() => {
+        if (forcePackageRedemption) {
+            return false
+        }
         if (!paymentMethods || paymentMethods.length === 0) {
             return false
         }
@@ -509,7 +513,7 @@ export const WaterfallForm = ({
         }
 
         return true
-    }, [paymentMethods, preset])
+    }, [paymentMethods, preset, forcePackageRedemption])
 
     const { canSubmit, submitError } = useMemo(() => {
         if (!canSubmitFields) {

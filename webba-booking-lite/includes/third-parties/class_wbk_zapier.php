@@ -28,7 +28,7 @@ class WBK_Zapier
     {
         add_action("init", [$this, "ensure_table"]);
         add_action("admin_init", [$this, "maybe_process_queue_on_admin"]);
-        add_action("wbebba_after_bookings_added", [$this, "on_bookings_added"], 20);
+        add_action("wbk_after_bookings_added", [$this, "on_bookings_added"], 20, 2);
         add_action("wbk_booking_status_changed", [$this, "on_status_changed"], 10, 3);
         add_action("wbk_booking_force_deleted", [$this, "on_force_deleted"], 10, 2);
         add_action("wbk_after_set_as_paid", [$this, "on_bookings_paid"], 20, 2);
@@ -167,7 +167,13 @@ class WBK_Zapier
             "booking.rescheduled" => "wbk_zapier_event_rescheduled",
             "booking.paid" => "wbk_zapier_event_paid",
         ];
-        if (!isset($map[$event_type])) {
+        /**
+         * Filters the map of Zapier event types to the option that enables them.
+         *
+         * @param array<string,string> $map Event type => option name.
+         */
+        $map = apply_filters("wbk_zapier_event_types", $map);
+        if (!is_array($map) || !isset($map[$event_type])) {
             return false;
         }
         $value = get_option($map[$event_type], "");
@@ -245,8 +251,9 @@ class WBK_Zapier
 
     /**
      * @param int[] $booking_ids
+     * @param string $event Optional creation context (e.g. on_booking | on_manual_booking).
      */
-    public function on_bookings_added($booking_ids)
+    public function on_bookings_added($booking_ids, $event = "")
     {
         if (!self::is_enabled() || !self::is_event_enabled("booking.created")) {
             return;
@@ -464,6 +471,10 @@ class WBK_Zapier
             empty($extra["skip_service_check"]) &&
             !self::is_service_zapier_enabled((int) $booking_id)
         ) {
+            return false;
+        }
+
+        if (!apply_filters("wbk_zapier_should_enqueue", true, $event_type, (int) $booking_id, $extra)) {
             return false;
         }
 
@@ -775,6 +786,7 @@ class WBK_Zapier
                     (string) $delivery->event_type,
                 ),
             );
+            do_action("wbk_zapier_delivered", $delivery, $payload, (int) $result);
             return true;
         }
 
@@ -1003,7 +1015,15 @@ class WBK_Zapier
             ];
         }
 
-        return $payload;
+        /**
+         * Filters the Zapier webhook payload for a booking event.
+         *
+         * @param array  $payload    Payload to send.
+         * @param string $event_type Event type (e.g. booking.created).
+         * @param int    $booking_id Booking ID.
+         * @param array  $extra      Extra event data.
+         */
+        return apply_filters("wbk_zapier_payload", $payload, $event_type, (int) $booking_id, $extra);
     }
 
     public static function build_test_payload(): array
