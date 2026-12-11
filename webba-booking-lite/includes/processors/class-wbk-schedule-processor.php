@@ -217,7 +217,7 @@ class WBK_Schedule_Processor
         }
 
         $service_id = (int) $service_id;
-        $is_staff_member_flow = !is_null($staff_member_id) && is_numeric($staff_member_id);
+        $is_staff_member_flow = is_numeric($staff_member_id) && (int) $staff_member_id > 0;
         $staff_member = null;
         if ($is_staff_member_flow) {
             $staff_member = new WBK_Staff_Member((int) $staff_member_id);
@@ -1234,7 +1234,7 @@ class WBK_Schedule_Processor
     public function load_appointments_by_day($day, $service_id, $staff_member_id = null)
     {
         global $wpdb;
-        if (!is_null($staff_member_id) && is_numeric($staff_member_id)) {
+        if (is_numeric($staff_member_id) && (int) $staff_member_id > 0) {
             $db_arr = $wpdb->get_results(
                 $wpdb->prepare(
                     "SELECT *
@@ -1318,7 +1318,7 @@ class WBK_Schedule_Processor
     protected function resolve_is_working_day($day, $service_id, $staff_member_id = null)
     {
         $service_id = (int) $service_id;
-        $has_staff_member = !is_null($staff_member_id) && is_numeric($staff_member_id);
+        $has_staff_member = is_numeric($staff_member_id) && (int) $staff_member_id > 0;
 
         if (!$has_staff_member) {
             $service = new WBK_Service($service_id);
@@ -1401,7 +1401,7 @@ class WBK_Schedule_Processor
 
     public function get_business_hours_intervals_by_dow($dow, $service_id, $staff_member_id = null)
     {
-        $has_staff_member = !is_null($staff_member_id) && is_numeric($staff_member_id);
+        $has_staff_member = is_numeric($staff_member_id) && (int) $staff_member_id > 0;
         if ($has_staff_member) {
             $staff_member = new WBK_Staff_Member((int) $staff_member_id);
             if (!$staff_member->is_loaded()) {
@@ -1780,8 +1780,8 @@ class WBK_Schedule_Processor
                 continue;
             }
             if (
-                !is_null($staff_member_id) &&
                 is_numeric($staff_member_id) &&
+                (int) $staff_member_id > 0 &&
                 (int) $booking->get("staff_member_id") !== (int) $staff_member_id
             ) {
                 continue;

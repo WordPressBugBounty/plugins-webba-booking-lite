@@ -3025,6 +3025,12 @@ class WBK_Request_Manager {
                 $sp = new WBK_Schedule_Processor();
                 date_default_timezone_set( get_option( "wbk_timezone", "UTC" ) );
                 $day = strtotime( $form["day"] );
+                $staff_member_id = null;
+                if ( isset( $form["staff_member_id"] ) && (int) $form["staff_member_id"] > 0 ) {
+                    $staff_member_id = (int) $form["staff_member_id"];
+                } elseif ( isset( $form["appointment_staff_member_id"] ) && (int) $form["appointment_staff_member_id"] > 0 ) {
+                    $staff_member_id = (int) $form["appointment_staff_member_id"];
+                }
                 $timeslots = $sp->get_time_slots_by_day(
                     $day,
                     $form["service_id"] ?? 0,
@@ -3037,7 +3043,7 @@ class WBK_Request_Manager {
                     ],
                     $form["id"] ?? null,
                     true,
-                    ( isset( $form['staff_member_id'] ) ? (int) $form['staff_member_id'] : null )
+                    $staff_member_id
                 );
                 foreach ( $timeslots as $slot ) {
                     $data[$model]["time"][$slot->start] = sprintf( "%s (%d available)", $slot->formated_time, $slot->free_places );
@@ -9526,6 +9532,7 @@ class WBK_Request_Manager {
             }
             $sp = new WBK_Schedule_Processor();
             $sp->load_data();
+            $staff_member_ids = array_map( "intval", WBK_Model_Utils::get_staff_member_ids_by_service( $service_id ) );
             $day_to_render = $month_start;
             $month_end = strtotime( "+1 month", $month_start );
             $date_format = WBK_Format_Utils::get_date_format();
@@ -9570,7 +9577,12 @@ class WBK_Request_Manager {
             $unlocked_days = [];
             for ($i = 1; $i <= $days_in_month; $i++) {
                 date_default_timezone_set( get_option( "wbk_timezone", "UTC" ) );
-                $day_status = $sp->get_day_status( $day_to_render, $service_id );
+                $day_status = $this->get_schedule_day_status(
+                    $sp,
+                    $day_to_render,
+                    $service_id,
+                    $staff_member_ids
+                );
                 $is_day_locked = in_array( (int) $day_to_render, $locked_days_for_service, true );
                 $is_day_unlocked = in_array( (int) $day_to_render, $unlocked_days_for_service, true );
                 if ( $is_day_locked ) {
@@ -9606,6 +9618,38 @@ class WBK_Request_Manager {
         } finally {
             date_default_timezone_set( "UTC" );
         }
+    }
+
+    /**
+     * Resolve a schedule-calendar day status.
+     * Assigned staff replace the service weekly hours: the day is open when any of them works.
+     *
+     * @param WBK_Schedule_Processor $schedule_processor Schedule processor with lock data loaded.
+     * @param int                     $day                Midnight timestamp of the day.
+     * @param int                     $service_id         Service ID.
+     * @param int[]                   $staff_member_ids   Staff assigned to the service.
+     * @return int 1 working, 0 closed, 2 daily limit reached.
+     */
+    private function get_schedule_day_status(
+        WBK_Schedule_Processor $schedule_processor,
+        $day,
+        $service_id,
+        array $staff_member_ids
+    ) : int {
+        if ( count( $staff_member_ids ) === 0 ) {
+            return (int) $schedule_processor->get_day_status( $day, $service_id );
+        }
+        $day_status = 0;
+        foreach ( $staff_member_ids as $staff_member_id ) {
+            $staff_day_status = (int) $schedule_processor->get_day_status( $day, $service_id, $staff_member_id );
+            if ( $staff_day_status === 1 ) {
+                return 1;
+            }
+            if ( $staff_day_status === 2 ) {
+                $day_status = 2;
+            }
+        }
+        return $day_status;
     }
 
     /**
@@ -10020,6 +10064,57 @@ class WBK_Request_Manager {
         return is_user_logged_in();
     }
 
+    /**
+     * Time slots for one service day.
+     * Assigned staff replace the service hours. The result is the union of each staff member's times.
+     *
+     * @param int        $day        Midnight timestamp of the day.
+     * @param int        $service_id Service ID.
+     * @param array      $options    Slot generation options.
+     * @param int|null   $current_booking Booking excluded from availability, when editing.
+     * @return array
+     */
+    private function get_time_slots_for_service_day(
+        $day,
+        $service_id,
+        array $options,
+        $current_booking = null
+    ) : array {
+        $schedule_processor = new WBK_Schedule_Processor();
+        $staff_member_ids = array_map( "intval", WBK_Model_Utils::get_staff_member_ids_by_service( $service_id ) );
+        if ( count( $staff_member_ids ) === 0 ) {
+            $timeslots = $schedule_processor->get_time_slots_by_day(
+                $day,
+                $service_id,
+                $options,
+                $current_booking
+            );
+            return ( is_array( $timeslots ) ? $timeslots : [] );
+        }
+        $timeslots_by_start = [];
+        foreach ( $staff_member_ids as $staff_member_id ) {
+            $staff_slots = $schedule_processor->get_time_slots_by_day(
+                $day,
+                $service_id,
+                $options,
+                $current_booking,
+                true,
+                $staff_member_id
+            );
+            if ( !is_array( $staff_slots ) ) {
+                continue;
+            }
+            foreach ( $staff_slots as $slot ) {
+                $start = (int) $slot->get_start();
+                if ( !isset( $timeslots_by_start[$start] ) ) {
+                    $timeslots_by_start[$start] = $slot;
+                }
+            }
+        }
+        ksort( $timeslots_by_start );
+        return array_values( $timeslots_by_start );
+    }
+
     public function get_time_slots( $request ) {
         WBK_Translation_Processor::switch_to_locale_from_get_param();
         $day = explode( "00:00:00", $request["date"] );
@@ -10052,16 +10147,12 @@ class WBK_Request_Manager {
             if ( !WBK_Validator::is_service_exists( $service_id ) ) {
                 return $this->response_error( "Wrong service ID." );
             }
-            $sp = new WBK_Schedule_Processor();
-            $timeslots = $sp->get_time_slots_by_day( $day, $service_id, [
+            $timeslots = $this->get_time_slots_for_service_day( $day, (int) $service_id, [
                 "skip_gg_calendar"       => false,
                 "ignore_preparation"     => false,
                 "calculate_availability" => true,
                 "filter_availability"    => false,
             ] );
-            if ( !is_array( $timeslots ) ) {
-                $timeslots = [];
-            }
             if ( $booking !== null ) {
                 $timeslots = array_values( array_filter( $timeslots, fn( $obj ) => $obj->get_free_places() >= $booking->get_quantity() ) );
             }
